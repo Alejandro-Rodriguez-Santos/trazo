@@ -79,6 +79,15 @@ static void todoFixture(const QString &path) {
             painter.drawText(40,500,"needle second");
 }
 static QByteArray read(const QString &path) {QFile f(path);if(!f.open(QIODevice::ReadOnly))return {};return f.readAll();}
+class ScopedStateDir {
+public:
+    explicit ScopedStateDir(const QString &directory) {
+        qputenv("TRAZO_STATE_DIR", directory.toUtf8());
+    }
+    ~ScopedStateDir() { qputenv("TRAZO_STATE_DIR", previous); }
+private:
+    const QByteArray previous = qgetenv("TRAZO_STATE_DIR");
+};
 static QQuickItem *visualChild(QQuickItem *parent,const QString &name) {
     if(parent->objectName()==name)return parent;
     for(auto child:parent->childItems())if(auto found=visualChild(child,name))return found;
@@ -92,8 +101,102 @@ static PdfCanvas *pageCanvas(QQuickItem *parent,int page) {
 class Tests:public QObject {
     Q_OBJECT
 private slots:
+    void persistentQueryHistory() {
+        QTemporaryDir tmp;
+        QVERIFY(tmp.isValid());
+        const ScopedStateDir state(tmp.path());
+        const auto firstPdf = tmp.filePath("first.pdf");
+        const auto secondPdf = tmp.filePath("second.pdf");
+        fixture(firstPdf);
+        fixture(secondPdf);
+        QString firstId, secondId;
+        const QVariantList attachments{
+            QVariantMap{{"kind", "text"}, {"page", 1}, {"text", "Una cita"},
+                        {"documentPath", firstPdf}, {"documentName", "first.pdf"},
+                        {"quads", QVariantList{QVariantMap{{"topLeft", QPointF(.2, .4)}}}}},
+            QVariantMap{{"kind", "page"}, {"page", 0},
+                        {"documentPath", secondPdf}, {"documentName", "second.pdf"},
+                        {"bounds", QRectF(0, 0, 1, 1)},
+                        {"image", "data:image/png;base64,iVBORw0KGgo="}}};
+        {
+            Backend first, second;
+            QVERIFY(first.openFile(firstPdf));
+            firstId = first.newQueryChat();
+            QVERIFY(!firstId.isEmpty());
+            QVERIFY(first.openFile(secondPdf));
+            QCOMPARE(first.queryHistory().value("activeId").toString(), firstId);
+            QVERIFY(first.saveQueryDraft(firstId, "Un borrador", attachments));
+            QVERIFY(second.openFile(secondPdf));
+            secondId = second.newQueryChat();
+            QVERIFY(!secondId.isEmpty());
+            QVERIFY(second.saveQueryDraft(secondId, "Otro borrador", {}));
+            QVERIFY(first.appendQueryTurn(firstId, "¿Qué significa?", "Respuesta", attachments));
+            QCOMPARE(first.queryHistory().value("activeId").toString(), secondId);
+            QVERIFY(first.activateQueryChat(firstId));
+            QVERIFY(first.saveQueryDraft(firstId, "Continuación", attachments));
+            QVERIFY(first.saveQueryProfile("Proveedor local", "Modelo local"));
+        }
+        Backend reopened;
+        QVERIFY(reopened.openFile(firstPdf));
+        const auto history = reopened.queryHistory();
+        QCOMPARE(history.value("activeId").toString(), firstId);
+        QMap<QString, QVariantMap> chats;
+        for (const auto &item : history.value("chats").toList()) {
+            const auto chat = item.toMap();
+            chats[chat.value("id").toString()] = chat;
+        }
+        const auto restored = chats.value(firstId).value("attachments").toList();
+        QCOMPARE(restored.size(), attachments.size());
+        QCOMPARE(restored.first(), attachments.first());
+        auto restoredPage = restored.last().toMap();
+        const auto imageUrl = QUrl(restoredPage.take("image").toString());
+        QVERIFY(imageUrl.isLocalFile());
+        QCOMPARE(read(imageUrl.toLocalFile()), QByteArray::fromBase64("iVBORw0KGgo="));
+        auto originalPage = attachments.last().toMap();
+        originalPage.remove("image");
+        QCOMPARE(restoredPage, originalPage);
+        QCOMPARE(chats.value(firstId).value("prompt").toString(), "Continuación");
+        QCOMPARE(chats.value(secondId).value("prompt").toString(), "Otro borrador");
+        const auto turns = chats.value(firstId).value("messages").toList();
+        QCOMPARE(turns.size(), 2);
+        QCOMPARE(turns.first().toMap().value("attachments").toList(), restored);
+        QCOMPARE(turns.last().toMap().value("body").toString(), "Respuesta");
+        QVERIFY(reopened.saveQueryDraft(firstId, "Prueba", restored));
+        const auto savedFiles = QDir(tmp.filePath("query")).entryList(
+            QStringList{"*.png"}, QDir::Files);
+        QCOMPARE(savedFiles.size(), 1);
+        QVERIFY(!(QFileInfo(imageUrl.toLocalFile()).permissions() &
+                   (QFileDevice::ReadGroup | QFileDevice::ReadOther)));
+        QCOMPARE(reopened.queryProfile().value("model").toString(), "Modelo local");
+        QVERIFY(reopened.queryHistoryError().isEmpty());
+        QVERIFY(!read(tmp.filePath("reader.json")).contains("iVBORw0KGgo"));
+    }
+
+    void corruptQueryHistoryPreserved() {
+        QTemporaryDir tmp;
+        QVERIFY(tmp.isValid());
+        const ScopedStateDir state(tmp.path());
+        QVERIFY(QDir(tmp.path()).mkdir("query"));
+        const auto path = tmp.filePath("query/history.dat");
+        const QByteArray invalid("invalid data");
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QCOMPARE(file.write(invalid), invalid.size());
+        file.close();
+        Backend backend;
+        QVERIFY(backend.queryHistory().isEmpty());
+        QVERIFY(!backend.queryHistoryError().isEmpty());
+        QVERIFY(backend.newQueryChat().isEmpty());
+        QCOMPARE(read(path), invalid);
+    }
+
     void floatingPdfQuery() {
         QTemporaryDir tmp;
+        QVERIFY(tmp.isValid());
+        const auto restoreState = qScopeGuard([previous = qgetenv("TRAZO_STATE_DIR")] {
+            qputenv("TRAZO_STATE_DIR", previous);
+        });
+        qputenv("TRAZO_STATE_DIR", tmp.path().toUtf8());
         const auto path = tmp.filePath("query.pdf");
         {
             QPdfWriter pdf(path);
@@ -139,7 +242,7 @@ private slots:
         QVERIFY(chat);
         auto *menuContent = menu->property("contentItem").value<QQuickItem *>();
         QVERIFY(menuContent);
-        QCOMPARE(menuContent->childItems().size(), 2);
+        QCOMPARE(menuContent->childItems().size(), 4);
         auto *conversation = chat->findChild<QObject *>("queryConversation");
         QVERIFY(conversation);
         const auto isOpen = [](QObject *popup) { return popup->property("opened").toBool(); };
@@ -151,8 +254,8 @@ private slots:
             QTest::mouseClick(window, Qt::LeftButton, {}, item->mapToScene(item->boundingRect().center()).toPoint());
             return true;
         };
-        const auto point = [&](QPointF normalized) {
-            auto *canvas = pageCanvas(content, 0);
+        const auto point = [&](QPointF normalized, int page = 0) {
+            auto *canvas = pageCanvas(content, page);
             const auto size = canvas->property("pagePixels").toSizeF();
             const auto offset = canvas->property("viewOffset").toPointF();
             return canvas->mapToScene(QPointF(normalized.x() * size.width(),
@@ -238,7 +341,15 @@ private slots:
         QTRY_COMPARE(conversation->property("count").toInt(), 4);
         QVERIFY(click("closeQueryChat"));
         QTRY_VERIFY(isClosed(chat));
-        QCOMPARE(conversation->property("count").toInt(), 0);
+        QCOMPARE(conversation->property("count").toInt(), 4);
+
+        QVERIFY(click("queryButton"));
+        QTRY_VERIFY(isOpen(menu));
+        QVERIFY(click("queryReopenChoice"));
+        QTRY_VERIFY(isOpen(chat));
+        QTRY_COMPARE(conversation->property("count").toInt(), 4);
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(isClosed(chat));
 
         setZoom(.80);
         const auto paragraphStart = wordBounds("Una");
@@ -276,7 +387,7 @@ private slots:
         QVERIFY(!backend.dirty());
 
         arm("queryRegionChoice", "query_region");
-        select({pdfPoint(80, 210), pdfPoint(140, 160), pdfPoint(200, 210), pdfPoint(140, 260)});
+        select({pdfPoint(200, 260), pdfPoint(80, 160)});
         QTRY_VERIFY(isOpen(chat));
         QCOMPARE(chat->property("contextKind").toString(), QString("region"));
         QCOMPARE(chat->property("contextPage").toInt(), 0);
@@ -290,8 +401,8 @@ private slots:
         const auto image = crop();
         QVERIFY(!image.isNull());
         QVERIFY(qAbs(qreal(image.width()) / image.height() - 1.2) < .05);
-        QCOMPARE(image.pixelColor(0, 0).alpha(), 0);
-        QCOMPARE(image.pixelColor(image.width() - 1, image.height() - 1).alpha(), 0);
+        QCOMPARE(image.pixelColor(0, 0).alpha(), 255);
+        QCOMPARE(image.pixelColor(image.width() - 1, image.height() - 1).alpha(), 255);
         const auto center = image.pixelColor(image.width() / 2, image.height() / 2);
         const QColor illustrationColor("#278775");
         QCOMPARE(center.alpha(), 255);
@@ -300,14 +411,14 @@ private slots:
         QVERIFY(qAbs(center.blue() - illustrationColor.blue()) <= 2);
         QVERIFY(click("querySuggestion3"));
         QTest::keyClick(window, Qt::Key_Return);
-        QTRY_COMPARE(conversation->property("count").toInt(), 2);
+        QTRY_COMPARE(conversation->property("count").toInt(), 6);
         QCOMPARE(crop(), image);
         QTest::keyClick(window, Qt::Key_Escape);
         QTRY_VERIFY(isClosed(chat));
 
         setZoom(1.0);
         arm("queryRegionChoice", "query_region");
-        select({pdfPoint(85, 324), pdfPoint(185, 324), pdfPoint(185, 357), pdfPoint(85, 357)});
+        select({pdfPoint(85, 324), pdfPoint(185, 357)});
         QTRY_VERIFY(isOpen(chat));
         const auto formula = crop();
         QVERIFY(!formula.isNull());
@@ -319,12 +430,64 @@ private slots:
             }
         QVERIFY(hasInk);
         QVERIFY(!backend.dirty());
+
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(isClosed(chat));
+        QVERIFY(QMetaObject::invokeMethod(window, "goPage", Q_ARG(QVariant, 1)));
+        QTRY_VERIFY(pageCanvas(content, 1));
+        QTRY_COMPARE(backend.page(), 1);
+        QVERIFY(click("queryButton"));
+        QTRY_VERIFY(isOpen(menu));
+        QVERIFY(click("queryPageChoice"));
+        QTRY_VERIFY(isOpen(chat));
+        QCOMPARE(chat->property("contextPage").toInt(), 1);
+        QCOMPARE(chat->property("contextKind").toString(), QString("page"));
+        const auto entirePage = crop();
+        QVERIFY(!entirePage.isNull());
+        QVERIFY(qMax(entirePage.width(), entirePage.height()) <= 1200);
+        const auto secondSize = backend.pageSizeAt(1);
+        QVERIFY(qAbs(qreal(entirePage.width()) / entirePage.height()
+                     - secondSize.width() / secondSize.height()) < .01);
+
+        QVERIFY(question->setProperty("text", "Borrador entre páginas"));
+        const auto beforeAdd = chat->property("attachments").toList();
+        const auto startAdd = [&] {
+            QVERIFY(click("queryAddArea"));
+            QTRY_VERIFY(visualChild(content, "queryAddAreaAction"));
+            QVERIFY(click("queryAddAreaAction"));
+            QTRY_VERIFY(isClosed(chat));
+            QTRY_COMPARE(window->property("queryMode").toString(), QString("query_region"));
+        };
+        startAdd();
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(isOpen(chat));
+        QCOMPARE(chat->property("attachments").toList(), beforeAdd);
+        QCOMPARE(question->property("text").toString(), QString("Borrador entre páginas"));
+
+        startAdd();
+        QVERIFY(QMetaObject::invokeMethod(window, "goPage", Q_ARG(QVariant, 0)));
+        QTRY_VERIFY(pageCanvas(content, 0));
+        QTRY_COMPARE(backend.page(), 0);
+        select({point({.15, .2}), point({.3, .3})});
+        QTRY_VERIFY(isOpen(chat));
+        QCOMPARE(question->property("text").toString(), QString("Borrador entre páginas"));
+        const auto afterAdd = chat->property("attachments").toList();
+        QCOMPARE(afterAdd.size(), beforeAdd.size() + 1);
+        const auto lastAttachment = afterAdd.last().toMap();
+        QCOMPARE(lastAttachment.value("page").toInt(), 0);
+        QCOMPARE(lastAttachment.value("kind").toString(), QString("region"));
+        QCOMPARE(lastAttachment.value("documentPath").toString(), path);
+        const auto lastCrop = crop();
+
         const auto secondPath = tmp.filePath("other.pdf");
         fixture(secondPath);
         QVERIFY(backend.openFile(secondPath));
+        QVERIFY(isOpen(chat));
+        QCOMPARE(chat->property("contextPage").toInt(), 0);
+        QCOMPARE(chat->property("attachments").toList(), afterAdd);
+        QCOMPARE(crop(), lastCrop);
+        QTest::keyClick(window, Qt::Key_Escape);
         QTRY_VERIFY(isClosed(chat));
-        QCOMPARE(chat->property("contextPage").toInt(), -1);
-        QVERIFY(chat->property("contextImage").toUrl().isEmpty());
 
         arm("queryTextChoice", "query_text");
         QVERIFY(backend.openFile(path));
@@ -1254,7 +1417,7 @@ private slots:
         QVERIFY(reopened.openFile(path));
         QCOMPARE(reopened.renderSync(scale), serialRaster(path, 0, scale));
     }
-    void queryContourPreview() {
+    void queryImagePreview() {
         QTemporaryDir tmp;
         const auto path = tmp.filePath("region.pdf");
         {
@@ -1276,24 +1439,31 @@ private slots:
             return QPointF(point.x() / size.width(), point.y() / size.height());
         };
 
-        const QPolygonF triangle{normal({100, 100}), normal({340, 100}),
-                                 normal({100, 340})};
-        const auto cutout = backend.previewContour(0, triangle);
+        const auto decode = [](const QVariantMap &capture) {
+            const auto uri = capture.value("image").toString();
+            return QImage::fromData(QByteArray::fromBase64(uri.section(',', 1).toLatin1()));
+        };
+        const auto rect = QRectF(normal({100, 100}), normal({340, 340}));
+        const auto capture = backend.captureQueryImage(0, rect);
+        QCOMPARE(capture.value("kind").toString(), QString("region"));
+        QCOMPARE(capture.value("bounds").toRectF(), rect);
+        QCOMPARE(capture.value("documentPath").toString(), path);
+        QCOMPARE(capture.value("documentName").toString(), QString("region.pdf"));
+        const auto cutout = decode(capture);
         QVERIFY(!cutout.isNull());
         QCOMPARE(cutout.width(), cutout.height());
         QVERIFY(cutout.width() <= 1200);
-        const auto center = cutout.pixelColor(cutout.width() / 4,
-                                              cutout.height() / 4);
+        const auto center = cutout.pixelColor(cutout.width() / 2,
+                                              cutout.height() / 2);
         QCOMPARE(center.alpha(), 255);
         QVERIFY(qAbs(center.red() - 233) <= 2);
         QVERIFY(qAbs(center.green() - 52) <= 2);
         QVERIFY(qAbs(center.blue() - 53) <= 2);
-        QCOMPARE(cutout.pixelColor(cutout.width() * 3 / 4,
-                                   cutout.height() * 3 / 4).alpha(), 0);
+        QVERIFY(qAbs(cutout.pixelColor(cutout.width() * 3 / 4,
+                                      cutout.height() * 3 / 4).red() - 233) <= 2);
 
-        const auto formula = backend.previewContour(
-            0, QPolygonF{normal({112, 388}), normal({350, 388}),
-                         normal({350, 427}), normal({112, 427})});
+        const auto formula = decode(backend.captureQueryImage(
+            0, QRectF(normal({112, 388}), normal({350, 427}))));
         QVERIFY(!formula.isNull());
         bool containsTextInk = false;
         for (int y = 1; y < formula.height() - 1; ++y) {
@@ -1304,13 +1474,21 @@ private slots:
         }
         QVERIFY(containsTextInk);
 
-        const auto narrow = backend.previewContour(
-            0, QPolygonF{{.1, .01}, {.13, .01}, {.13, .99}, {.1, .99}});
+        const auto narrow = decode(backend.captureQueryImage(
+            0, QRectF(.1, -.01, .03, 1.03)));
         QVERIFY(!narrow.isNull());
         QVERIFY(narrow.height() > narrow.width() * 30);
         QVERIFY(narrow.height() <= 1200);
-        QVERIFY(backend.previewContour(
-            0, QPolygonF{{.1, .1}, {.2, .2}, {.3, .3}}).isNull());
+        QVERIFY(backend.captureQueryImage(0, QRectF(.1, .1, .2, 0)).isEmpty());
+        QVERIFY(backend.captureQueryImage(-1).isEmpty());
+        const auto fullPage = backend.captureQueryImage(0);
+        QCOMPARE(fullPage.value("kind").toString(), QString("page"));
+        QCOMPARE(fullPage.value("bounds").toRectF(), QRectF(0, 0, 1, 1));
+        const auto page = decode(fullPage);
+        QVERIFY(!page.isNull());
+        QVERIFY(page.height() <= 1200);
+        QVERIFY(qAbs(qreal(page.width()) / page.height()
+                     - size.width() / size.height()) < .01);
         QVERIFY(backend.marks(0).isEmpty());
     }
     void queryCanvasTextSelection() {

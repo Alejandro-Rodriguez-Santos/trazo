@@ -64,6 +64,7 @@ class Backend : public QObject {
   Q_PROPERTY(QString status READ status NOTIFY changed)
   Q_PROPERTY(int geometryRevision READ geometryRevision NOTIFY structureChanged)
   Q_PROPERTY(QVariantMap inlineState READ inlineState NOTIFY inlineChanged)
+  Q_PROPERTY(QString queryHistoryError READ queryHistoryError NOTIFY queryHistoryErrorChanged)
 public:
   explicit Backend(QObject *parent = nullptr);
   ~Backend();
@@ -118,9 +119,9 @@ public:
   QVariantList selectedTextQuads(int page) const;
   QImage previewPage(int page, int width);
   QImage previewRegion(int page, int width, QRectF region,
-                       int maximumEdge = 0,
-                       QTransform *normalizedToImage = nullptr);
-  QImage previewContour(int page, const QPolygonF &contour);
+                       int maximumEdge = 0);
+  Q_INVOKABLE QVariantMap captureQueryImage(
+      int page, QRectF region = QRectF(0, 0, 1, 1));
   QImage previewExternal(const QString &path, int page, int width);
   Q_INVOKABLE QString previewToken(const QString &path) const {
     return QString::fromLatin1(path.toUtf8().toBase64(
@@ -136,6 +137,17 @@ public:
   Q_INVOKABLE QVariantMap readerData() const { return m_readerData; }
   Q_INVOKABLE void setReaderData(const QVariantMap &data);
   Q_INVOKABLE QVariantMap readingPosition(const QString &path) const;
+  Q_INVOKABLE QVariantMap queryHistory();
+  Q_INVOKABLE QString newQueryChat();
+  Q_INVOKABLE bool activateQueryChat(const QString &id);
+  Q_INVOKABLE bool saveQueryDraft(const QString &id, const QString &prompt,
+                                 const QVariantList &attachments);
+  Q_INVOKABLE bool appendQueryTurn(const QString &id, const QString &question,
+                                  const QString &response,
+                                  const QVariantList &attachedSelections);
+  Q_INVOKABLE QVariantMap queryProfile();
+  Q_INVOKABLE bool saveQueryProfile(const QString &provider, const QString &model);
+  QString queryHistoryError() const { return m_queryHistoryError; }
   QString path() const { return m_path; }
   QString fileName() const;
   int pageCount() const { return m_pages; }
@@ -184,6 +196,7 @@ public:
   QImage renderSync(double scale);
   void fail(const QString &message);
 signals:
+  void queryHistoryErrorChanged();
   void pageStructureChanged(int at, int delta);
   void opened(const QString &path);
   void leavingDocument();
@@ -199,6 +212,8 @@ signals:
                      const QColor &color, double size);
 
 private:
+  void setQueryHistoryError(const QString &message);
+  bool editQueryHistory(const std::function<bool(QVariantMap &)> &edit);
   void addSelectionHighlight(const QColor &color, const QString &type,
                              const QString &comment);
   bool attempt(const std::function<void()> &action, QString *error = nullptr);
@@ -223,6 +238,7 @@ private:
   bool m_inlineSticky = false;
   bool m_inlineModified = false;
   QVariantMap m_inlineState, m_readerData;
+  QString m_queryHistoryError;
   PageState m_inlineBefore;
   void rebuildGeometry();
   void record(HistoryEntry entry);

@@ -92,7 +92,8 @@ private:
   QVariantList m_selectionRects;
   bool m_selecting = false;
   int m_queryPage = -1;
-  QPolygonF m_queryContour;
+  QRectF m_queryBounds;
+  bool m_queryText = false;
   bool isQueryTool() const {
     return m_tool == "query_text" || m_tool == "query_region";
   }

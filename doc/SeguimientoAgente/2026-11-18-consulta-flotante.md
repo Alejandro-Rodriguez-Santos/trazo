@@ -14,3 +14,9 @@ El prototipo no realiza OCR, inferencia ni llamadas de red. Queda pendiente deci
 
 Las pruebas de QtTest `queryContourPreview`, `queryCanvasTextSelection` y `floatingPdfQuery` cubren la máscara y los píxeles del recorte, una fórmula, cuadriláteros de una selección multilínea, zoom, desplazamiento, cancelación, conversación con preguntas sucesivas y cambio de documento. El ajuste del texto a palabras conserva la semántica del Cursor de Trazo.
 La compilación limpia del paquete 0.7.1-6 pasó las 39 pruebas de QtTest.
+
+## Revisión 0.7.1-7
+
+Se sustituye el lazo por un rectángulo definido por las esquinas de inicio y fin del arrastre. La opción de página completa toma toda la página actual independientemente del zoom. El contexto de una pregunta puede incluir varias selecciones, incluso de páginas distintas. Cerrar el panel para leer y hacer otra selección continúa la conversación. El historial y Nuevo chat permiten cambiar de conversación de forma explícita.
+
+La interfaz separa el historial de mensajes de los adjuntos pendientes de envío. Las preguntas sugeridas se presentan en español con independencia del idioma del escritorio. El selector de modelo debe ofrecer instrucciones utilizables aunque todavía no se haya configurado ningún perfil. La conexión a una IA real sigue pendiente.

@@ -1,6 +1,5 @@
 #include "pdfcanvas.h"
 #include "figuregeometry.h"
-#include <QBuffer>
 #include <QCursor>
 #include <QMouseEvent>
 #include <QPainter>
@@ -12,7 +11,7 @@ PdfCanvas::PdfCanvas(QQuickItem *parent) : QQuickPaintedItem(parent) {
     render();
     if (m_drawBackground || m_drawing || m_figureDrawing || m_inkSelecting ||
         !m_pending.isEmpty() || !m_selectionRects.isEmpty() ||
-        !m_selectedInk.isEmpty() || !m_queryContour.isEmpty())
+        !m_selectedInk.isEmpty() || !m_queryBounds.isEmpty())
       update();
   });
   setAcceptedMouseButtons(Qt::LeftButton | Qt::RightButton | Qt::MiddleButton);
@@ -171,12 +170,14 @@ void PdfCanvas::paint(QPainter *p) {
       p->drawPath(path);
     }
   }
-  if (m_queryContour.size() > 1) {
-    QPainterPath path;
-    path.moveTo(onPaper(m_queryContour.first()));
-    for (qsizetype i = 1; i < m_queryContour.size(); ++i)
-      path.lineTo(onPaper(m_queryContour[i]));
-    p->drawPath(path);
+  if (!m_queryBounds.isEmpty()) {
+    const QRectF rect(onPaper(m_queryBounds.topLeft()),
+                      onPaper(m_queryBounds.bottomRight()));
+    p->save();
+    p->fillRect(rect, QColor(50, 120, 240, 55));
+    p->setPen(QPen(QColor("#3278f0"), 2, Qt::DashLine));
+    p->drawRect(rect);
+    p->restore();
   }
   if (!m_selectedInk.isEmpty()) {
     const auto rect = m_inkBounds.translated(m_inkDelta);
@@ -211,12 +212,11 @@ void PdfCanvas::begin(QPointF p, bool eraser) {
     if (!isQueryTool())
       return;
     m_queryPage = m_pageIndex;
+    m_queryText = m_tool == "query_text";
     m_selectionStart = n;
     if (m_tool == "query_text") {
       m_backend->clearTextSelection();
       m_selectionRects.clear();
-    } else {
-      m_queryContour = QPolygonF{n};
     }
     update();
     return;
@@ -292,14 +292,8 @@ void PdfCanvas::move(QPointF p) {
     return;
   auto n = normalized(p);
   if (m_queryPage == m_pageIndex && m_tool == "query_region") {
-    constexpr qsizetype maximumPoints = 8192;
-    if (QLineF(onPaper(m_queryContour.last()), onPaper(n)).length() >= 1) {
-      if (m_queryContour.size() == maximumPoints)
-        m_queryContour.last() = n;
-      else
-        m_queryContour.append(n);
-      update();
-    }
+    m_queryBounds = QRectF(m_selectionStart, n).normalized();
+    update();
     return;
   }
   if (m_inkSelecting) {
@@ -385,20 +379,15 @@ void PdfCanvas::endQuerySelection() {
       const auto quads = m_backend->selectedTextQuads(m_queryPage);
       if (!text.trimmed().isEmpty() && !quads.isEmpty())
         selection = {{"page", m_queryPage}, {"kind", "text"},
+                     {"documentPath", m_backend->path()},
+                     {"documentName", m_backend->fileName()},
                      {"text", text}, {"quads", quads}};
     } else if (m_tool == "query_region") {
-      const auto bounds = m_queryContour.boundingRect();
-      if (bounds.width() * paperWidth() >= 3 &&
-          bounds.height() * paperHeight() >= 3) {
-        const auto image = m_backend->previewContour(m_queryPage, m_queryContour);
-        QByteArray png;
-        QBuffer buffer(&png);
-        if (!image.isNull() && buffer.open(QIODevice::WriteOnly) &&
-            image.save(&buffer, "PNG")) {
-          selection = {{"page", m_queryPage}, {"kind", "region"},
-                       {"image", QStringLiteral("data:image/png;base64,") +
-                                     QString::fromLatin1(png.toBase64())}};
-        }
+      if (m_queryBounds.width() * paperWidth() >= 3 &&
+          m_queryBounds.height() * paperHeight() >= 3) {
+        selection = m_backend->captureQueryImage(m_queryPage, m_queryBounds);
+        if (!selection.isEmpty())
+          selection["kind"] = "region";
       }
     }
   }
@@ -497,12 +486,12 @@ void PdfCanvas::cancelQuerySelection() {
   if (m_queryPage < 0)
     return;
   m_queryPage = -1;
-  if (m_queryContour.isEmpty()) {
+  if (m_queryText) {
     if (m_backend)
       m_backend->clearTextSelection();
     m_selectionRects.clear();
   }
-  m_queryContour.clear();
+  m_queryBounds = {};
   setKeepMouseGrab(false);
   update();
 }

@@ -10,6 +10,7 @@ SOURCES += src/main.cpp src/backend.cpp src/pdfcanvas.cpp src/filepicker.cpp src
 RESOURCES += src/resources.qrc
 
 SOURCES += src/editorfeatures.cpp src/readerfeatures.cpp src/figuregeometry.cpp
+SOURCES += src/queryhistory.cpp
 HEADERS += src/figuregeometry.h
 
 QT += network

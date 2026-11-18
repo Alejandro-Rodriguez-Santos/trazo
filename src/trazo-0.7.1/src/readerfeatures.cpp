@@ -5,8 +5,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLockFile>
-#include <QPainter>
-#include <QPainterPath>
+#include <QBuffer>
 #include <QProcess>
 #include <QRegularExpression>
 #include <QSaveFile>
@@ -306,8 +305,7 @@ QImage Backend::previewPage(int page, int width) {
   return previewRegion(page, width, QRectF(0, 0, 1, 1));
 }
 QImage Backend::previewRegion(int page, int width, QRectF region,
-                              int maximumEdge,
-                              QTransform *normalizedToImage) {
+                              int maximumEdge) {
   QSizeF size;
   {
     QMutexLocker lock(&m_mutex);
@@ -325,48 +323,25 @@ QImage Backend::previewRegion(int page, int width, QRectF region,
     // Reserve two pixels for the outward rounding of the raster bounds.
     scale = qMin(scale, (maximumEdge - 2.) / qMax(pageWidth, pageHeight));
   }
-  if (normalizedToImage) {
-    const double xScale = size.width() * scale;
-    const double yScale = size.height() * scale;
-    const auto bounds = fz_round_rect({float(region.left() * xScale),
-                                       float(region.top() * yScale),
-                                       float(region.right() * xScale),
-                                       float(region.bottom() * yScale)});
-    *normalizedToImage = QTransform(xScale, 0, 0, yScale,
-                                    -bounds.x0, -bounds.y0);
-  }
   return renderPage(page, scale, nullptr, region);
 }
-QImage Backend::previewContour(int page, const QPolygonF &contour) {
-  if (contour.size() < 3)
-    return {};
-  const QRectF bounds = contour.boundingRect();
-  if (bounds.isEmpty() || !QRectF(0, 0, 1, 1).contains(bounds))
-    return {};
+QVariantMap Backend::captureQueryImage(int page, QRectF region) {
+  const QRectF pageBounds(0, 0, 1, 1);
+  const auto bounds = region.normalized().intersected(pageBounds);
   constexpr int maximumEdge = 1200;
-  QTransform toImage;
-  const auto raster = previewRegion(page, maximumEdge, bounds, maximumEdge,
-                                    &toImage);
-  if (raster.isNull())
+  const auto image = previewRegion(page, maximumEdge, bounds, maximumEdge);
+  QByteArray png;
+  QBuffer buffer(&png);
+  if (image.isNull() || !buffer.open(QIODevice::WriteOnly) ||
+      !image.save(&buffer, "PNG"))
     return {};
-  QImage masked(raster.size(), QImage::Format_ARGB32_Premultiplied);
-  masked.fill(Qt::transparent);
-  QPainterPath path;
-  path.addPolygon(toImage.map(contour));
-  path.closeSubpath();
-  QPainter painter(&masked);
-  painter.setRenderHint(QPainter::Antialiasing);
-  painter.fillPath(path, Qt::black);
-  painter.setCompositionMode(QPainter::CompositionMode_SourceIn);
-  painter.drawImage(0, 0, raster);
-  painter.end();
-  for (int y = 0; y < masked.height(); ++y) {
-    const auto *row = reinterpret_cast<const QRgb *>(masked.constScanLine(y));
-    for (int x = 0; x < masked.width(); ++x)
-      if (qAlpha(row[x]) != 0)
-        return masked;
-  }
-  return {};
+  return {{"page", page},
+          {"documentPath", path()},
+          {"documentName", fileName()},
+          {"kind", bounds == pageBounds ? "page" : "region"},
+          {"bounds", bounds},
+          {"image", QStringLiteral("data:image/png;base64,") +
+                        QString::fromLatin1(png.toBase64())}};
 }
 QVariantList Backend::pageLines(int number) {
   QVariantList result;

@@ -20,6 +20,7 @@ ApplicationWindow {
     readonly property var documentBackend: backend
     property string tool: "cursor"
     property string queryMode: ""
+    property bool queryAddingArea: false
     property color inkColor: "#000000"
     readonly property var inkSwatches: ["#2864dc", "#000000", "#dc3e48", "#17815c", "#8b4bd2", "#e7b62d"]
     property real penWidth: 2
@@ -68,8 +69,9 @@ ApplicationWindow {
     readonly property bool readerBlocked: extra.helperVisible || inlineActive || unsaved.opened || failure.opened || commands.opened || navigation.opened || selectionMenu.opened || highlightCommentDialog.opened
     readonly property bool editing: readerBlocked || queryMenu.visible || queryChat.visible || queryMode !== ""
 
-    function beginQuerySelection(mode) {
+    function beginQuerySelection(mode, addingArea) {
         queryMenu.close()
+        queryAddingArea = !!addingArea
         backend.finishInline()
         touchpadMotion.running = false
         viewport.cancelFlick()
@@ -80,10 +82,18 @@ ApplicationWindow {
         reader.forceActiveFocus()
     }
 
+    function captureVisibleQueryPage() {
+        queryMenu.close()
+        const visiblePage = viewport.indexAt(1, viewport.contentY + viewport.height * .3)
+        const selection = backend.captureQueryImage(visiblePage >= 0 ? visiblePage : backend.page)
+        if (selection.kind)
+            queryChat.openSelection(selection)
+    }
+
     function resetQuery() {
         queryMode = ""
+        queryAddingArea = false
         queryMenu.close()
-        queryChat.close()
     }
 
     function openSelectionComment() {
@@ -631,6 +641,10 @@ ApplicationWindow {
         Keys.onPressed:function(event){
             if (event.key === Qt.Key_Escape && win.queryMode) {
                 win.queryMode = ""
+                if (win.queryAddingArea) {
+                    win.queryAddingArea = false
+                    queryChat.open()
+                }
                 event.accepted = true
                 return
             }
@@ -725,6 +739,7 @@ ApplicationWindow {
                     onQuerySelected: function(selection) {
                         if (!win.queryMode) return
                         win.queryMode = ""
+                        win.queryAddingArea = false
                         queryChat.openSelection(selection)
                     }
                     onDocumentPressed:{touchpadMotion.running=false;win.dismissVisual()}
@@ -841,7 +856,7 @@ ApplicationWindow {
         anchors.margins: 22
         width: 46
         height: 46
-        visible: backend.loaded && !extra.presentation && !queryChat.visible
+        visible: backend.loaded && !extra.presentation && !queryChat.visible && !win.queryMode
         enabled: !win.readerBlocked
         text: "?"
         font.pixelSize: 23
@@ -850,8 +865,8 @@ ApplicationWindow {
         ToolTip.visible: hovered
         background: Rectangle {
             radius: width / 2
-            color: queryButton.hovered || win.queryMode ? "#343e4c" : "#ed20252c"
-            border.color: win.queryMode ? theme.accent : "#414955"
+            color: queryButton.hovered ? "#343e4c" : "#ed20252c"
+            border.color: "#414955"
         }
         onClicked: {
             if (queryMenu.visible) queryMenu.close()
@@ -872,7 +887,7 @@ ApplicationWindow {
                 id: queryRegionChoice
                 objectName: "queryRegionChoice"
                 Layout.fillWidth: true
-                text: qsTr("Select region")
+                text: qsTr("Select area")
                 flat: true
                 onClicked: win.beginQuerySelection("query_region")
             }
@@ -883,12 +898,33 @@ ApplicationWindow {
                 flat: true
                 onClicked: win.beginQuerySelection("query_text")
             }
+            Button {
+                objectName: "queryPageChoice"
+                Layout.fillWidth: true
+                text: qsTr("Select entire page")
+                flat: true
+                onClicked: win.captureVisibleQueryPage()
+            }
+            Button {
+                objectName: "queryReopenChoice"
+                Layout.fillWidth: true
+                text: qsTr("Open chat")
+                flat: true
+                onClicked: {
+                    queryMenu.close()
+                    queryChat.open()
+                }
+            }
         }
         onOpened: queryRegionChoice.forceActiveFocus()
         onClosed: if (!queryChat.visible) win.restoreEditorFocus()
     }
     FloatingQueryChat {
         id: queryChat
+        backend: win.documentBackend
+        accent: theme.accent
+        accentForeground: theme.accentForeground
+        onRequestArea: win.beginQuerySelection("query_region", true)
         onClosed: win.restoreEditorFocus()
     }
     Rectangle {

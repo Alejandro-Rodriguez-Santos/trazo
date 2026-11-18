@@ -13,8 +13,8 @@
 
 ## Consulta sobre el PDF · prototipo local
 
-- [x] **Entrada.** Situar un botón flotante «?» sobre el lector. Al pulsarlo aparecen exactamente dos opciones, «Seleccionar región» y «Seleccionar texto». La selección comienza después de elegir el modo.
-- [x] **Seleccionar región.** Mantener pulsado el botón izquierdo, rodear a mano alzada el párrafo, imagen, gráfico o fórmula y soltar para cerrar el contorno. Transformar el trazo a coordenadas de página, rasterizar el área delimitadora con `previewRegion` y enmascarar el exterior del contorno. Mostrar una miniatura de la imagen resultante. Una futura IA con visión podrá interpretar tanto el contenido visual como el texto que aparezca en él. El OCR local no es un requisito.
+- [x] **Entrada.** Situar un botón flotante «?» sobre el lector. La primera versión ofrecía región y texto. La ampliación añade página completa y acceso al chat. La selección comienza después de elegir el modo.
+- [x] **Seleccionar región (versión inicial 0.7.1-6).** Captura de una zona del PDF como imagen. El gesto original a mano alzada se sustituye en la ampliación por un arrastre rectangular.
 - [x] **Seleccionar texto.** Reutilizar la interacción del modo Cursor. Al terminar el arrastre, recoger las palabras seleccionadas con `Backend::selectedText()` y conservar la página y los cuadriláteros. Mostrar la cita tal como se consultará. Esc cancela cualquiera de las dos selecciones.
 - [x] **Chat flotante.** Al completar la selección, abrir una ventana superpuesta al PDF con la cita o miniatura, número de página, conversación, campo de pregunta y acción de enviar. Mantener el fragmento como contexto para las preguntas sucesivas aunque el lector se desplace. La selección es temporal. Los frames quedan fuera del alcance.
 - [x] **Preguntas sugeridas.** Ofrecer «Explícame esto paso a paso», «¿Por qué es importante?», «¿Con qué otros conceptos se relaciona?» y «Dame un ejemplo». Pulsar una sugerencia rellena la pregunta para revisarla y editarla antes de enviarla.
@@ -23,3 +23,7 @@
 [Seguimiento del diseño](../SeguimientoAgente/2026-11-18-consulta-flotante.md)
 
 - [ ] Decidir en una entrega futura si se conecta un proveedor con visión y cómo se gestiona el consentimiento y el coste.
+
+## Ampliación del asistente
+
+- [ ] Validar la captura rectangular y la página completa, adjuntar varias áreas, redimensionar el panel, elegir el modelo, mostrar sugerencias en español y recuperar conversaciones anteriores.

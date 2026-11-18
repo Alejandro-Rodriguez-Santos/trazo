@@ -9,6 +9,8 @@ class TrackpadInput : public QObject {
   Q_OBJECT
   Q_PROPERTY(
       QQuickItem *surface READ surface WRITE setSurface NOTIFY surfaceChanged)
+  Q_PROPERTY(QQuickItem *excludedItem READ excludedItem WRITE setExcludedItem
+                 NOTIFY excludedItemChanged)
   Q_PROPERTY(bool enabled MEMBER m_enabled NOTIFY enabledChanged)
 public:
   explicit TrackpadInput(QObject *parent = nullptr) : QObject(parent) {
@@ -25,8 +27,16 @@ public:
   }
   QQuickItem *surface() const { return m_surface; }
   void setSurface(QQuickItem *surface);
+  QQuickItem *excludedItem() const { return m_excludedItem; }
+  void setExcludedItem(QQuickItem *item) {
+    if (m_excludedItem == item)
+      return;
+    m_excludedItem = item;
+    emit excludedItemChanged();
+  }
 signals:
   void surfaceChanged();
+  void excludedItemChanged();
   void enabledChanged();
   void zoomStarted(QPointF point);
   void zoomed(double factor, QPointF point);
@@ -50,6 +60,7 @@ private:
   void sampleScroll(QPointF delta);
   void endScroll();
   QPointer<QQuickItem> m_surface;
+  QPointer<QQuickItem> m_excludedItem;
   QPointer<QQuickWindow> m_window;
   QPointer<QQuickItem> m_framePump;
   QPointF m_pendingScroll, m_zoomPoint;

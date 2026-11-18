@@ -19,6 +19,7 @@ ApplicationWindow {
     Material.roundedScale: theme.radius
     readonly property var documentBackend: backend
     property string tool: "cursor"
+    property string queryMode: ""
     property color inkColor: "#000000"
     readonly property var inkSwatches: ["#2864dc", "#000000", "#dc3e48", "#17815c", "#8b4bd2", "#e7b62d"]
     property real penWidth: 2
@@ -64,7 +65,26 @@ ApplicationWindow {
     property bool figureFilled: false
     readonly property bool drawingKeys: ["pen","highlight","arrow","rectangle","circle","whiteout"].includes(tool)
     property real scrollSpeed: 3.0
-    property bool editing: extra.helperVisible || inlineActive || unsaved.opened || failure.opened || commands.opened || navigation.opened || selectionMenu.opened || highlightCommentDialog.opened
+    readonly property bool readerBlocked: extra.helperVisible || inlineActive || unsaved.opened || failure.opened || commands.opened || navigation.opened || selectionMenu.opened || highlightCommentDialog.opened
+    readonly property bool editing: readerBlocked || queryMenu.visible || queryChat.visible || queryMode !== ""
+
+    function beginQuerySelection(mode) {
+        queryMenu.close()
+        backend.finishInline()
+        touchpadMotion.running = false
+        viewport.cancelFlick()
+        wheelMotion.running = false
+        extra.cancelRestore()
+        dismissVisual()
+        queryMode = mode
+        reader.forceActiveFocus()
+    }
+
+    function resetQuery() {
+        queryMode = ""
+        queryMenu.close()
+        queryChat.close()
+    }
 
     function openSelectionComment() {
         const selection = backend.selectedText()
@@ -145,9 +165,9 @@ ApplicationWindow {
     }
     Connections {
         target: backend
-        function onOpened(path){win.clearSearch();if(win.pendingForward.source){let request=win.pendingForward;win.pendingForward=({});Qt.callLater(function(){let hit=backend.forwardSyncTex(request.source,request.line);if(hit.page!==undefined)extra.jump(hit)})}}
-        function onPageStructureChanged(){win.clearSearch()}
-        function onStructureChanged(){win.clearSearch()}
+        function onOpened(path){win.resetQuery();win.clearSearch();if(win.pendingForward.source){let request=win.pendingForward;win.pendingForward=({});Qt.callLater(function(){let hit=backend.forwardSyncTex(request.source,request.line);if(hit.page!==undefined)extra.jump(hit)})}}
+        function onPageStructureChanged(){win.resetQuery();win.clearSearch()}
+        function onStructureChanged(){win.resetQuery();win.clearSearch()}
         function onSearchFinished(results){
             win.matches = results
             win.matchIndex = -1
@@ -244,7 +264,7 @@ ApplicationWindow {
         }
     }
     function goPage(n) {if(!backend.loaded)return;touchpadMotion.running=false;viewport.cancelFlick();++zoomSerial;gestureAnchor=null;wheelMotion.running=false;extra.remember();selectedAnnotation=({});flushPages();n=Math.max(0,Math.min(backend.pageCount-1,n));viewport.positionViewAtIndex(n,ListView.Beginning);backend.page=n}
-    function chooseTool(t) {flushPages();win.selectedAnnotation=({});win.tool=t;reader.forceActiveFocus()}
+    function chooseTool(t) {queryMode="";flushPages();win.selectedAnnotation=({});win.tool=t;reader.forceActiveFocus()}
     function captureZoomAnchor(x, y) {
         viewport.forceLayout()
         let page = viewport.indexAt(viewport.contentX+x,viewport.contentY+y)
@@ -609,6 +629,11 @@ ApplicationWindow {
     Item {
         id:reader;objectName:"reader";anchors.fill:parent;focus:true
         Keys.onPressed:function(event){
+            if (event.key === Qt.Key_Escape && win.queryMode) {
+                win.queryMode = ""
+                event.accepted = true
+                return
+            }
             if(win.editing)return
             extra.cancelRestore()
             let t=event.text;if(event.modifiers&Qt.ShiftModifier)t=t.toUpperCase()
@@ -658,7 +683,7 @@ ApplicationWindow {
             interactive:true
             flickableDirection:Flickable.HorizontalAndVerticalFlick
             onDraggingChanged:if(dragging){wheelMotion.running=false;touchpadMotion.running=false}
-            acceptedButtons:win.tool==="hand"?(Qt.LeftButton|Qt.MiddleButton):Qt.MiddleButton
+            acceptedButtons:win.tool==="hand"&&!win.queryMode?(Qt.LeftButton|Qt.MiddleButton):Qt.MiddleButton
             onContentYChanged:{let n=indexAt(1,contentY+height*.3);if(n>=0)backend.page=n;extra.followPortals();extra.viewChanged()}
             onContentXChanged:extra.viewChanged()
             ScrollBar.vertical:ScrollBar{policy:extra.scrollbars?ScrollBar.AsNeeded:ScrollBar.AlwaysOff}
@@ -684,8 +709,8 @@ ApplicationWindow {
                 }
                 PdfCanvas{
                     id:pageCanvas;objectName:"canvas";backend:win.documentBackend;pageIndex:index;drawBackground:false
-                    tool:win.tool;inkColor:win.inkColor;penWidth:win.penWidth;stylusOnly:win.stylusOnly;figureStyle:0;figureFilled:win.figureFilled
-                    enabled:!unsaved.opened&&!failure.opened&&!commands.opened&&!navigation.opened&&!toolOptions.opened&&!figureOptions.opened&&!pageOptions.opened&&!highlightOptions.opened&&!eraserOptions.opened&&!selectionOptions.opened
+                    tool:win.queryMode || win.tool;inkColor:win.inkColor;penWidth:win.penWidth;stylusOnly:win.stylusOnly;figureStyle:0;figureFilled:win.figureFilled
+                    enabled:!unsaved.opened&&!failure.opened&&!commands.opened&&!navigation.opened&&!toolOptions.opened&&!figureOptions.opened&&!pageOptions.opened&&!highlightOptions.opened&&!eraserOptions.opened&&!selectionOptions.opened&&!queryMenu.visible&&!queryChat.visible
                     exclusion:dock.visible?Qt.rect(dock.x, dock.y,dock.width,dock.height):Qt.rect(0,0,0,0)
                     pagePixels:Qt.size(parent.paperWidth,parent.paperHeight)
                     width:Math.min(parent.paperWidth,viewport.width+512);height:Math.min(parent.paperHeight,viewport.height+512)
@@ -697,6 +722,11 @@ ApplicationWindow {
                     x:parent.paperLeft+viewOffset.x;y:viewOffset.y
                     onAnnotationSelected:function(item){extra.cancelRestore();win.selectedAnnotation=item}
                     onTextSelected:if(extra.autoHighlight)extra.highlight(extra.highlightType)
+                    onQuerySelected: function(selection) {
+                        if (!win.queryMode) return
+                        win.queryMode = ""
+                        queryChat.openSelection(selection)
+                    }
                     onDocumentPressed:{touchpadMotion.running=false;win.dismissVisual()}
                     onInkSelected:function(count){win.message=count?qsTr("%1 annotations selected").arg(count):""}
                     onInlineRequested:function(page,point,id,sticky){extra.cancelRestore();backend.beginInline(page,point,id,sticky,win.inkColor,win.textSize)}
@@ -749,7 +779,7 @@ ApplicationWindow {
                         pageWidth:pageCanvas.pagePixels.width;pageHeight:pageCanvas.pagePixels.height;pagePointWidth:backend.pageSizeAt(index).width;offset:pageCanvas.viewOffset
                     }
                     Rectangle {
-                        visible:win.selectedAnnotation.page===index&&win.selectedAnnotation.id&&!win.inlineActive
+                        visible:win.selectedAnnotation.page===index&&win.selectedAnnotation.id&&!win.inlineActive&&!win.queryMode&&!queryChat.visible
                         property rect markRect:win.selectedAnnotation.rect||Qt.rect(0,0,0,0)
                         x:markRect.x*pageCanvas.pagePixels.width-pageCanvas.viewOffset.x;y:markRect.y*pageCanvas.pagePixels.height-pageCanvas.viewOffset.y
                         width:markRect.width*pageCanvas.pagePixels.width;height:markRect.height*pageCanvas.pagePixels.height
@@ -789,7 +819,8 @@ ApplicationWindow {
     }
     TrackpadInput {
         surface:viewport
-        enabled:backend.loaded&&!win.editing&&!extra.helperVisible
+        excludedItem: queryChat.visible ? queryChat.background : null
+        enabled: backend.loaded && !win.readerBlocked && !queryMenu.visible
         onScrollStarted:{touchpadMotion.running=false;viewport.cancelFlick();wheelMotion.running=false}
         onScrollEnded:function(velocity){if(!extra.visualScroll)touchpadMotion.coast(Qt.point(velocity.x*win.scrollSpeed,velocity.y*win.scrollSpeed))}
         onZoomStarted:function(point){win.beginGestureZoom(point)}
@@ -802,9 +833,67 @@ ApplicationWindow {
             else win.smoothWheel(extra.horizontalLock?0:delta.x*win.scrollSpeed,delta.y*win.scrollSpeed)
         }
     }
+    ToolButton {
+        id: queryButton
+        objectName: "queryButton"
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        anchors.margins: 22
+        width: 46
+        height: 46
+        visible: backend.loaded && !extra.presentation && !queryChat.visible
+        enabled: !win.readerBlocked
+        text: "?"
+        font.pixelSize: 23
+        Accessible.name: qsTr("Ask about the PDF")
+        ToolTip.text: Accessible.name
+        ToolTip.visible: hovered
+        background: Rectangle {
+            radius: width / 2
+            color: queryButton.hovered || win.queryMode ? "#343e4c" : "#ed20252c"
+            border.color: win.queryMode ? theme.accent : "#414955"
+        }
+        onClicked: {
+            if (queryMenu.visible) queryMenu.close()
+            else queryMenu.open()
+        }
+    }
+    Popup {
+        id: queryMenu
+        objectName: "queryMenu"
+        x: queryButton.x + queryButton.width - width
+        y: queryButton.y - height - 8
+        focus: true
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+        exit: Transition {}
+        contentItem: ColumnLayout {
+            spacing: 0
+            Button {
+                id: queryRegionChoice
+                objectName: "queryRegionChoice"
+                Layout.fillWidth: true
+                text: qsTr("Select region")
+                flat: true
+                onClicked: win.beginQuerySelection("query_region")
+            }
+            Button {
+                objectName: "queryTextChoice"
+                Layout.fillWidth: true
+                text: qsTr("Select text")
+                flat: true
+                onClicked: win.beginQuerySelection("query_text")
+            }
+        }
+        onOpened: queryRegionChoice.forceActiveFocus()
+        onClosed: if (!queryChat.visible) win.restoreEditorFocus()
+    }
+    FloatingQueryChat {
+        id: queryChat
+        onClosed: win.restoreEditorFocus()
+    }
     Rectangle {
         id:dock;objectName:"palette";property bool collapsed:false
-        opacity:commands.opened||navigation.opened||extra.presentation||extra.helperVisible?0:1;enabled:!commands.opened&&!navigation.opened&&!extra.presentation&&!extra.helperVisible
+        opacity:commands.opened||navigation.opened||extra.presentation||extra.helperVisible?0:1;enabled:!commands.opened&&!navigation.opened&&!extra.presentation&&!extra.helperVisible&&!queryChat.visible&&!queryMenu.visible&&!win.queryMode
         anchors.horizontalCenter:parent.horizontalCenter;anchors.bottom:parent.bottom;anchors.bottomMargin:22
         width:466;height:46;radius:23;color:"#ed20252c";border.color:"#414955"
         Row{

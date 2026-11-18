@@ -1308,6 +1308,21 @@ QVariantList Backend::selectWord(int number, QPointF point) {
   m_selectionText.clear();
   return {};
 }
+QVariantList Backend::selectedTextQuads(int page) const {
+  QVariantList quads;
+  if (page != m_selectionPage)
+    return quads;
+  const auto size = pageSizeAt(page);
+  const auto normalize = [size](fz_point point) {
+    return QPointF(point.x / size.width(), point.y / size.height());
+  };
+  for (const auto &quad : m_selection)
+    quads.append(QVariantMap{{"topLeft", normalize(quad.ul)},
+                             {"topRight", normalize(quad.ur)},
+                             {"bottomLeft", normalize(quad.ll)},
+                             {"bottomRight", normalize(quad.lr)}});
+  return quads;
+}
 bool Backend::textSelectionContains(int page, QPointF point) const {
   if (page != m_selectionPage || m_selection.isEmpty() ||
       m_selectionText.trimmed().isEmpty())

@@ -51,6 +51,9 @@ bool TrackpadInput::contains(QPointF point) const {
   if (!m_surface || !m_surface->isVisible() || !m_surface->isEnabled() ||
       !m_surface->contains(m_surface->mapFromScene(point)))
     return false;
+  if (m_excludedItem && m_excludedItem->isVisible() &&
+      m_excludedItem->contains(m_excludedItem->mapFromScene(point)))
+    return false;
   for (auto parent = m_surface->parentItem(); parent;
        parent = parent->parentItem())
     if (parent->clip() && !parent->contains(parent->mapFromScene(point)))

@@ -1,5 +1,6 @@
 #include "pdfcanvas.h"
 #include "figuregeometry.h"
+#include <QBuffer>
 #include <QCursor>
 #include <QMouseEvent>
 #include <QPainter>
@@ -11,7 +12,7 @@ PdfCanvas::PdfCanvas(QQuickItem *parent) : QQuickPaintedItem(parent) {
     render();
     if (m_drawBackground || m_drawing || m_figureDrawing || m_inkSelecting ||
         !m_pending.isEmpty() || !m_selectionRects.isEmpty() ||
-        !m_selectedInk.isEmpty())
+        !m_selectedInk.isEmpty() || !m_queryContour.isEmpty())
       update();
   });
   setAcceptedMouseButtons(Qt::LeftButton | Qt::RightButton | Qt::MiddleButton);
@@ -19,10 +20,15 @@ PdfCanvas::PdfCanvas(QQuickItem *parent) : QQuickPaintedItem(parent) {
   connect(this, &PdfCanvas::toolChanged, this, [this] {
     clearSelection();
     setCursor(QCursor(m_tool == "cursor" || m_tool == "select" ||
-                              m_tool == "text" || m_tool == "text_highlight"
+                              m_tool == "text" || m_tool == "text_highlight" ||
+                              m_tool == "query_text"
                           ? Qt::IBeamCursor
                       : m_tool == "hand" ? Qt::OpenHandCursor
                                          : Qt::CrossCursor));
+  });
+  connect(this, &PdfCanvas::backendChanged, this, [this] {
+    if (m_queryPage != m_pageIndex)
+      cancelQuerySelection();
   });
   setAntialiasing(true);
   connect(this, &QQuickItem::windowChanged, this, [this](QQuickWindow *w) {
@@ -36,6 +42,7 @@ void PdfCanvas::componentComplete() {
     window()->installEventFilter(this);
 }
 void PdfCanvas::setBackend(Backend *b) {
+  cancelQuerySelection();
   if (m_backend)
     disconnect(m_backend, nullptr, this, nullptr);
   m_backend = b;
@@ -164,6 +171,13 @@ void PdfCanvas::paint(QPainter *p) {
       p->drawPath(path);
     }
   }
+  if (m_queryContour.size() > 1) {
+    QPainterPath path;
+    path.moveTo(onPaper(m_queryContour.first()));
+    for (qsizetype i = 1; i < m_queryContour.size(); ++i)
+      path.lineTo(onPaper(m_queryContour[i]));
+    p->drawPath(path);
+  }
   if (!m_selectedInk.isEmpty()) {
     const auto rect = m_inkBounds.translated(m_inkDelta);
     p->drawRect(
@@ -188,8 +202,26 @@ void PdfCanvas::paint(QPainter *p) {
 void PdfCanvas::begin(QPointF p, bool eraser) {
   if (!m_backend || !m_backend->loaded())
     return;
-  m_backend->setPage(m_pageIndex);
   const auto n = normalized(p);
+  if (isQueryTool()) {
+    if (eraser)
+      return;
+    cancelQuerySelection();
+    emit documentPressed();
+    if (!isQueryTool())
+      return;
+    m_queryPage = m_pageIndex;
+    m_selectionStart = n;
+    if (m_tool == "query_text") {
+      m_backend->clearTextSelection();
+      m_selectionRects.clear();
+    } else {
+      m_queryContour = QPolygonF{n};
+    }
+    update();
+    return;
+  }
+  m_backend->setPage(m_pageIndex);
   emit documentPressed();
   if ((m_tool == "lasso" || m_tool == "box_select") && !eraser) {
     if (!m_selectedInk.isEmpty() && m_inkBounds.contains(n)) {
@@ -259,6 +291,17 @@ void PdfCanvas::move(QPointF p) {
   if (!m_backend)
     return;
   auto n = normalized(p);
+  if (m_queryPage == m_pageIndex && m_tool == "query_region") {
+    constexpr qsizetype maximumPoints = 8192;
+    if (QLineF(onPaper(m_queryContour.last()), onPaper(n)).length() >= 1) {
+      if (m_queryContour.size() == maximumPoints)
+        m_queryContour.last() = n;
+      else
+        m_queryContour.append(n);
+      update();
+    }
+    return;
+  }
   if (m_inkSelecting) {
     m_lasso.append(n);
     update();
@@ -304,7 +347,14 @@ void PdfCanvas::move(QPointF p) {
     update();
     return;
   }
-  if (m_selecting) {
+  if (m_queryPage == m_pageIndex && m_tool == "query_text" &&
+      QLineF(onPaper(m_selectionStart), onPaper(n)).length() < 2) {
+    m_backend->clearTextSelection();
+    m_selectionRects.clear();
+    update();
+    return;
+  }
+  if (m_selecting || (m_queryPage == m_pageIndex && m_tool == "query_text")) {
     m_selectionRects =
         m_backend->selectText(m_pageIndex, m_selectionStart, n, true);
     update();
@@ -325,7 +375,42 @@ void PdfCanvas::move(QPointF p) {
     update(dirty.normalized().adjusted(-pad, -pad, pad, pad).toAlignedRect());
   }
 }
+void PdfCanvas::endQuerySelection() {
+  if (m_queryPage < 0)
+    return;
+  QVariantMap selection;
+  if (m_backend && m_backend->loaded() && m_queryPage == m_pageIndex) {
+    if (m_tool == "query_text") {
+      const auto text = m_backend->selectedText();
+      const auto quads = m_backend->selectedTextQuads(m_queryPage);
+      if (!text.trimmed().isEmpty() && !quads.isEmpty())
+        selection = {{"page", m_queryPage}, {"kind", "text"},
+                     {"text", text}, {"quads", quads}};
+    } else if (m_tool == "query_region") {
+      const auto bounds = m_queryContour.boundingRect();
+      if (bounds.width() * paperWidth() >= 3 &&
+          bounds.height() * paperHeight() >= 3) {
+        const auto image = m_backend->previewContour(m_queryPage, m_queryContour);
+        QByteArray png;
+        QBuffer buffer(&png);
+        if (!image.isNull() && buffer.open(QIODevice::WriteOnly) &&
+            image.save(&buffer, "PNG")) {
+          selection = {{"page", m_queryPage}, {"kind", "region"},
+                       {"image", QStringLiteral("data:image/png;base64,") +
+                                     QString::fromLatin1(png.toBase64())}};
+        }
+      }
+    }
+  }
+  cancelQuerySelection();
+  if (!selection.isEmpty())
+    emit querySelected(selection);
+}
 void PdfCanvas::end() {
+  if (m_queryPage >= 0) {
+    endQuerySelection();
+    return;
+  }
   if (m_inkSelecting) {
     m_inkSelecting = false;
     QVariantList points;
@@ -404,8 +489,25 @@ void PdfCanvas::end() {
   m_erasing = false;
   update();
 }
-void PdfCanvas::flush() { end(); }
+void PdfCanvas::flush() {
+  cancelQuerySelection();
+  end();
+}
+void PdfCanvas::cancelQuerySelection() {
+  if (m_queryPage < 0)
+    return;
+  m_queryPage = -1;
+  if (m_queryContour.isEmpty()) {
+    if (m_backend)
+      m_backend->clearTextSelection();
+    m_selectionRects.clear();
+  }
+  m_queryContour.clear();
+  setKeepMouseGrab(false);
+  update();
+}
 void PdfCanvas::clearSelection() {
+  cancelQuerySelection();
   m_selectedInk.clear();
   m_inkStrokes.clear();
   m_groupRects.clear();
@@ -419,6 +521,7 @@ void PdfCanvas::deleteSelection() {
   clearSelection();
 }
 void PdfCanvas::cancelStroke() {
+  cancelQuerySelection();
   m_drawing = false;
   if (m_erasing && m_backend)
     m_backend->endErase();
@@ -430,6 +533,10 @@ void PdfCanvas::cancelStroke() {
 }
 void PdfCanvas::mousePressEvent(QMouseEvent *e) {
   m_modifiers = e->modifiers();
+  if (isQueryTool() && e->button() != Qt::LeftButton) {
+    e->accept();
+    return;
+  }
   if (e->button() == Qt::RightButton || e->button() == Qt::MiddleButton) {
     if (m_backend && m_backend->loaded()) {
       const bool right = e->button() == Qt::RightButton;
@@ -508,12 +615,19 @@ void PdfCanvas::mouseMoveEvent(QMouseEvent *e) {
   e->accept();
 }
 void PdfCanvas::mouseReleaseEvent(QMouseEvent *e) {
+  if (isQueryTool() && e->button() != Qt::LeftButton) {
+    e->accept();
+    return;
+  }
   move(e->position());
   end();
   setKeepMouseGrab(false);
   e->accept();
 }
-void PdfCanvas::mouseUngrabEvent() { end(); }
+void PdfCanvas::mouseUngrabEvent() {
+  cancelQuerySelection();
+  end();
+}
 bool PdfCanvas::eventFilter(QObject *, QEvent *event) {
   if (!isVisible() || !isEnabled() || !m_backend || !m_backend->loaded())
     return false;

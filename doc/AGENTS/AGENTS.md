@@ -4,4 +4,4 @@ Este directorio contiene el kit de instalación de Arch. El proyecto Qt y MuPDF 
 
 Los requisitos de este incremento proceden del encargo del 18 de noviembre de 2026. La [lista de tareas](TODO.md) enlaza la evidencia de cada cambio. La [guía de instalación](../../INSTALAR.md) describe el kit. Las pruebas de interacción usan QtTest con Qt Quick en modo offscreen y las pruebas de persistencia se realizan sobre PDF temporales.
 
-El historial Git es local y empieza con Trazo 0.7.1-3 en la rama main. Se versionan el código, el seguimiento, el instalador y su tarball de fuentes verificado. Los binarios de Arch y directorios de compilación se regeneran localmente. La propuesta de consulta a IA permanece en la lista de tareas para una entrega futura.
+El historial Git es local y empieza con Trazo 0.7.1-3 en la rama main. Se versionan el código, el seguimiento, el instalador y su tarball de fuentes verificado. Los binarios de Arch y directorios de compilación se regeneran localmente. La consulta flotante funciona como simulación local. La conexión a un proveedor real queda pendiente de una decisión explícita.

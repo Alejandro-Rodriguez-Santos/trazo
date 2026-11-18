@@ -3,3 +3,14 @@
 El 18/11/2026 se revisó la propuesta a partir de la descripción del usuario. El punto de entrada pasa del menú contextual a un botón flotante «?». El usuario elige primero si desea rodear una región a mano alzada o seleccionar texto con el cursor. Ambas rutas desembocan en el mismo chat con preguntas sugeridas.
 
 El [TODO](../AGENTS/TODO.md) recoge el flujo, las decisiones pendientes y los criterios de prueba. El cambio de esta revisión es documental. La integración con proveedores está pendiente y el primer prototipo se validará de forma local con respuestas simuladas.
+
+## Implementación en 0.7.1-6
+
+La [ventana principal](../../src/trazo-0.7.1/src/Main.qml) ofrece los dos modos desde el botón «?». La herramienta activa queda guardada mientras el [lienzo](../../src/trazo-0.7.1/src/pdfcanvas.cpp) recoge el gesto. Esc cancela la selección. El gesto de texto usa las palabras y los cuadriláteros de MuPDF. Para una región, el [backend de lectura](../../src/trazo-0.7.1/src/readerfeatures.cpp) rasteriza el área que contiene el contorno y aplica una máscara de transparencia con la misma transformación de coordenadas. El lado mayor de la miniatura queda limitado a 1200 píxeles.
+
+El [chat flotante](../../src/trazo-0.7.1/src/FloatingQueryChat.qml) conserva una copia del fragmento durante la conversación. Las sugerencias rellenan el campo de pregunta. Al pulsar Enviar se añade una respuesta local de demostración que confirma la recepción del contexto. La conversación reside en memoria y se descarta al cerrar o cambiar de documento. El lector sigue permitiendo desplazarse por el PDF.
+
+El prototipo no realiza OCR, inferencia ni llamadas de red. Queda pendiente decidir si integrar un proveedor con visión y bajo qué condiciones se permitiría enviar contenido.
+
+Las pruebas de QtTest `queryContourPreview`, `queryCanvasTextSelection` y `floatingPdfQuery` cubren la máscara y los píxeles del recorte, una fórmula, cuadriláteros de una selección multilínea, zoom, desplazamiento, cancelación, conversación con preguntas sucesivas y cambio de documento. El ajuste del texto a palabras conserva la semántica del Cursor de Trazo.
+La compilación limpia del paquete 0.7.1-6 pasó las 39 pruebas de QtTest.

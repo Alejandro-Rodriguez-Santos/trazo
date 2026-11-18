@@ -41,6 +41,7 @@ activado, pues ese ajuste limita el dibujo con ratón, no la selección.
   fragmentos de texto y el tipo de cada resaltado.
 - **Menú de selección.** En modo Cursor, selecciona palabras del PDF y pulsa el botón derecho sobre ellas. Pasa el puntero sobre el tipo de resaltado para elegir PDF o Sioyek, o sobre el círculo de color de la misma fila para cambiar de tinta. Un clic sobre el tipo aplica el último ajuste.
 - **Comentarios de resaltado.** La opción Comentario asocia una nota al texto resaltado en el PDF. Un pequeño indicador junto al resaltado señala los comentarios escritos. Al pasar el puntero sobre cualquier línea resaltada o sobre el icono, puedes leerlos con el formato Markdown básico de las notas adhesivas y abrirlos con doble clic para editarlos.
+- **Consulta sobre el PDF.** Pulsa el botón flotante **?** y elige **Seleccionar región** para rodear a mano alzada una imagen, fórmula o párrafo, o **Seleccionar texto** para marcar palabras. Al soltar se abre un chat con el recorte o la cita y la página. Puedes escribir una pregunta o editar una de las sugerencias antes de enviarla. Las respuestas son simuladas en este equipo. El prototipo funciona sin cuenta, conexión a un proveedor ni consumo de API.
 - **Goma:** el desplegable permite elegir entre borrar anotaciones y pintar blanco.
   La goma blanca cubre contenido existente, conservando la posibilidad de deshacerlo;
   el contenido cubierto sigue presente debajo de la tinta.

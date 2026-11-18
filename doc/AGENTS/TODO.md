@@ -11,13 +11,15 @@
 
 - [x] Colocar el indicador fuera del resaltado y abrir la vista previa al pasar sobre texto o nota adhesiva. Las 36 pruebas de la compilación limpia de 0.7.1-5 pasaron. [Seguimiento](../SeguimientoAgente/2026-11-18-comentarios-resaltados.md)
 
-## Consulta sobre el PDF · pendiente de implementación
+## Consulta sobre el PDF · prototipo local
 
-- [ ] **Entrada.** Situar un botón flotante «?» sobre el lector. Al pulsarlo aparecen exactamente dos opciones, «Seleccionar región» y «Seleccionar texto». La selección comienza después de elegir el modo.
-- [ ] **Seleccionar región.** Mantener pulsado el botón izquierdo, rodear a mano alzada el párrafo, imagen, gráfico o fórmula y soltar para cerrar el contorno. Transformar el trazo a coordenadas de página, rasterizar el área delimitadora con `previewRegion` y enmascarar el exterior del contorno. Mostrar una miniatura de la imagen resultante. Una futura IA con visión podrá interpretar tanto el contenido visual como el texto que aparezca en él. El OCR local no es un requisito.
-- [ ] **Seleccionar texto.** Reutilizar la interacción del modo Cursor. Al terminar el arrastre, recoger las palabras seleccionadas con `Backend::selectedText()` y conservar la página y los cuadriláteros. Mostrar la cita tal como se consultará. Esc cancela cualquiera de las dos selecciones.
-- [ ] **Chat flotante.** Al completar la selección, abrir una ventana superpuesta al PDF con la cita o miniatura, número de página, conversación, campo de pregunta y acción de enviar. Mantener el fragmento como contexto para las preguntas sucesivas aunque el lector se desplace. La selección es temporal. Los frames quedan fuera del alcance.
-- [ ] **Preguntas sugeridas.** Ofrecer «Explícame esto paso a paso», «¿Por qué es importante?», «¿Con qué otros conceptos se relaciona?» y «Dame un ejemplo». Pulsar una sugerencia rellena la pregunta para revisarla y editarla antes de enviarla.
-- [ ] **Primera validación sin conexión.** Probar ambos recorridos con respuestas simuladas locales, sin cuentas, claves, tráfico de red ni llamadas de pago. Comprobar una frase, un párrafo multilínea, una imagen y una fórmula a distintos niveles de zoom, el recorte exacto, la cancelación y dos preguntas seguidas sobre el mismo fragmento. La elección y conexión de un proveedor quedan para una decisión posterior.
+- [x] **Entrada.** Situar un botón flotante «?» sobre el lector. Al pulsarlo aparecen exactamente dos opciones, «Seleccionar región» y «Seleccionar texto». La selección comienza después de elegir el modo.
+- [x] **Seleccionar región.** Mantener pulsado el botón izquierdo, rodear a mano alzada el párrafo, imagen, gráfico o fórmula y soltar para cerrar el contorno. Transformar el trazo a coordenadas de página, rasterizar el área delimitadora con `previewRegion` y enmascarar el exterior del contorno. Mostrar una miniatura de la imagen resultante. Una futura IA con visión podrá interpretar tanto el contenido visual como el texto que aparezca en él. El OCR local no es un requisito.
+- [x] **Seleccionar texto.** Reutilizar la interacción del modo Cursor. Al terminar el arrastre, recoger las palabras seleccionadas con `Backend::selectedText()` y conservar la página y los cuadriláteros. Mostrar la cita tal como se consultará. Esc cancela cualquiera de las dos selecciones.
+- [x] **Chat flotante.** Al completar la selección, abrir una ventana superpuesta al PDF con la cita o miniatura, número de página, conversación, campo de pregunta y acción de enviar. Mantener el fragmento como contexto para las preguntas sucesivas aunque el lector se desplace. La selección es temporal. Los frames quedan fuera del alcance.
+- [x] **Preguntas sugeridas.** Ofrecer «Explícame esto paso a paso», «¿Por qué es importante?», «¿Con qué otros conceptos se relaciona?» y «Dame un ejemplo». Pulsar una sugerencia rellena la pregunta para revisarla y editarla antes de enviarla.
+- [x] **Primera validación sin conexión.** Probar ambos recorridos con respuestas simuladas locales, sin cuentas, claves, tráfico de red ni llamadas de pago. Comprobar una frase, un párrafo multilínea, una imagen y una fórmula a distintos niveles de zoom, el recorte exacto, la cancelación y dos preguntas seguidas sobre el mismo fragmento. La elección y conexión de un proveedor quedan para una decisión posterior.
 
 [Seguimiento del diseño](../SeguimientoAgente/2026-11-18-consulta-flotante.md)
+
+- [ ] Decidir en una entrega futura si se conecta un proveedor con visión y cómo se gestiona el consentimiento y el coste.

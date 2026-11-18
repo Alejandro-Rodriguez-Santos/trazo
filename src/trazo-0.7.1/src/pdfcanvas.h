@@ -25,12 +25,14 @@ public:
   Q_INVOKABLE void flush();
   Q_INVOKABLE void cancelStroke();
   Q_INVOKABLE void clearSelection();
+  Q_INVOKABLE void cancelQuerySelection();
   Q_INVOKABLE void deleteSelection();
 signals:
   void backendChanged();
   void toolChanged();
   void viewportChanged();
   void textSelected();
+  void querySelected(const QVariantMap &selection);
   void figureCreated();
   void annotationSelected(const QVariantMap &item);
   void highlightCommentRequested(const QVariantMap &item);
@@ -54,6 +56,7 @@ private:
   void begin(QPointF pos, bool eraser = false);
   void move(QPointF pos);
   void end();
+  void endQuerySelection();
   QPointF normalized(QPointF p) const;
   void render();
   struct Stroke {
@@ -88,6 +91,11 @@ private:
   QPointF m_selectionStart;
   QVariantList m_selectionRects;
   bool m_selecting = false;
+  int m_queryPage = -1;
+  QPolygonF m_queryContour;
+  bool isQueryTool() const {
+    return m_tool == "query_text" || m_tool == "query_region";
+  }
   bool m_figureDrawing = false, m_dragSelected = false;
   int m_figureStyle = 0;
   bool m_figureFilled = false;

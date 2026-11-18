@@ -92,6 +92,246 @@ static PdfCanvas *pageCanvas(QQuickItem *parent,int page) {
 class Tests:public QObject {
     Q_OBJECT
 private slots:
+    void floatingPdfQuery() {
+        QTemporaryDir tmp;
+        const auto path = tmp.filePath("query.pdf");
+        {
+            QPdfWriter pdf(path);
+            pdf.setResolution(72);
+            pdf.setPageSize(QPageSize(QPageSize::A4));
+            pdf.setPageMargins(QMarginsF());
+            QPainter painter(&pdf);
+            painter.setFont(QFont("Sans", 15));
+            painter.drawText(40, 60, "Ideas en movimiento");
+            painter.drawText(40, 100, "Una pregunta inicia");
+            painter.drawText(40, 120, "otra linea del parrafo.");
+            QImage illustration(64, 64, QImage::Format_RGB32);
+            illustration.fill(QColor("#278775"));
+            painter.drawImage(QRect(80, 160, 120, 100), illustration);
+            painter.setFont(QFont("Sans", 20));
+            painter.drawText(90, 350, "E = mc²");
+            pdf.newPage();
+            painter.drawText(40, 70, "Segunda página");
+        }
+
+        Theme theme(tmp.path());
+        Translator translator(tmp.filePath("language"));
+        FilePicker picker;
+        Backend backend;
+        QQmlApplicationEngine engine;
+        engine.addImageProvider("pdfpreview", new PdfPreviewProvider(&backend));
+        engine.rootContext()->setContextProperty("backend", &backend);
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.rootContext()->setContextProperty("translator", &translator);
+        engine.rootContext()->setContextProperty("picker", &picker);
+        engine.load(QUrl("qrc:/Main.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window);
+        QVERIFY(backend.openFile(path));
+        const auto pageSize = backend.pageSizeAt(0);
+        auto *content = window->contentItem();
+        auto *viewport = visualChild(content, "viewport");
+        QVERIFY(viewport);
+        auto *menu = window->findChild<QObject *>("queryMenu");
+        auto *chat = window->findChild<QObject *>("floatingQueryChat");
+        QVERIFY(menu);
+        QVERIFY(chat);
+        auto *menuContent = menu->property("contentItem").value<QQuickItem *>();
+        QVERIFY(menuContent);
+        QCOMPARE(menuContent->childItems().size(), 2);
+        auto *conversation = chat->findChild<QObject *>("queryConversation");
+        QVERIFY(conversation);
+        const auto isOpen = [](QObject *popup) { return popup->property("opened").toBool(); };
+        const auto isClosed = [](QObject *popup) { return !popup->property("visible").toBool(); };
+        const auto click = [&](const QString &name) {
+            auto *item = visualChild(content, name);
+            if (!item || !item->isVisible() || !item->isEnabled())
+                return false;
+            QTest::mouseClick(window, Qt::LeftButton, {}, item->mapToScene(item->boundingRect().center()).toPoint());
+            return true;
+        };
+        const auto point = [&](QPointF normalized) {
+            auto *canvas = pageCanvas(content, 0);
+            const auto size = canvas->property("pagePixels").toSizeF();
+            const auto offset = canvas->property("viewOffset").toPointF();
+            return canvas->mapToScene(QPointF(normalized.x() * size.width(),
+                                              normalized.y() * size.height()) - offset).toPoint();
+        };
+        const auto select = [&](const QList<QPoint> &points) {
+            QTest::mousePress(window, Qt::LeftButton, {}, points.first());
+            for (const auto &position : points)
+                QTest::mouseMove(window, position);
+            QTest::mouseRelease(window, Qt::LeftButton, {}, points.last());
+        };
+        const auto wordBounds = [&](const QString &word) {
+            return backend.searchText(word).value(0).toMap().value("rects").toList().value(0).toRectF();
+        };
+        const auto arm = [&](const QString &choice, const QString &mode) {
+            QVERIFY(click("queryButton"));
+            QTRY_VERIFY(isOpen(menu));
+            QCOMPARE(window->property("queryMode").toString(), QString());
+            QVERIFY(click(choice));
+            QTRY_VERIFY(isClosed(menu));
+            QCOMPARE(window->property("queryMode").toString(), mode);
+        };
+        const auto setZoom = [&](qreal zoom) {
+            window->setProperty("zoom", zoom);
+            QMetaObject::invokeMethod(viewport, "forceLayout");
+            QVERIFY(QMetaObject::invokeMethod(window, "goPage", Q_ARG(QVariant, 0)));
+            QTRY_VERIFY(pageCanvas(content, 0));
+            QTRY_COMPARE(viewport->property("contentY").toDouble(),
+                         viewport->property("originY").toDouble());
+        };
+
+        QVERIFY(QMetaObject::invokeMethod(window, "chooseTool", Q_ARG(QVariant, QString("pen"))));
+        window->setProperty("inkColor", QColor("#2864dc"));
+        window->setProperty("penWidth", 4.5);
+        setZoom(.65);
+        const auto first = wordBounds("Ideas");
+        const auto last = wordBounds("movimiento");
+        QVERIFY(!first.isEmpty());
+        QVERIFY(!last.isEmpty());
+        arm("queryTextChoice", "query_text");
+        select({point({first.left() + .005, first.center().y()}),
+                point({last.center().x(), last.center().y()})});
+        QTRY_VERIFY(isOpen(chat));
+        QCOMPARE(chat->property("contextKind").toString(), QString("text"));
+        QCOMPARE(chat->property("contextPage").toInt(), 0);
+        QCOMPARE(chat->property("contextText").toString(), QString("Ideas en movimiento"));
+        QVERIFY(!chat->property("contextQuads").toList().isEmpty());
+        QVERIFY(backend.selectedText().isEmpty());
+        QCOMPARE(window->property("tool").toString(), QString("pen"));
+        QCOMPARE(window->property("inkColor").value<QColor>(), QColor("#2864dc"));
+        QCOMPARE(window->property("penWidth").toDouble(), 4.5);
+
+        auto *question = visualChild(content, "queryQuestion");
+        QVERIFY(question);
+        QTRY_VERIFY(question->hasActiveFocus());
+        auto *suggestion = visualChild(content, "querySuggestion0");
+        QVERIFY(suggestion);
+        QVERIFY(click("querySuggestion0"));
+        QCOMPARE(question->property("text"), suggestion->property("text"));
+        QCOMPARE(conversation->property("count").toInt(), 0);
+        QTest::keyClick(window, Qt::Key_End);
+        QTest::keyClick(window, Qt::Key_Question);
+        QVERIFY(question->property("text").toString().endsWith('?'));
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_COMPARE(conversation->property("count").toInt(), 2);
+        const auto originalScroll = viewport->property("contentY").toDouble();
+        const auto questionCenter = question->mapToScene(question->boundingRect().center());
+        QWheelEvent scrollOverChat(questionCenter, questionCenter, {}, {0, -960}, Qt::NoButton,
+                                   Qt::NoModifier, Qt::NoScrollPhase, false);
+        QCoreApplication::sendEvent(window, &scrollOverChat);
+        QTest::qWait(250);
+        QCOMPARE(viewport->property("contentY").toDouble(), originalScroll);
+        QWheelEvent scroll({100, 340}, {100, 340}, {}, {0, -960}, Qt::NoButton,
+                           Qt::NoModifier, Qt::NoScrollPhase, false);
+        QCoreApplication::sendEvent(window, &scroll);
+        QTRY_COMPARE(backend.page(), 1);
+        QCOMPARE(chat->property("contextText").toString(), QString("Ideas en movimiento"));
+        QCOMPARE(chat->property("contextPage").toInt(), 0);
+        QVERIFY(question->hasActiveFocus());
+        QTest::keyClick(window, Qt::Key_F);
+        QCOMPARE(question->property("text").toString(), QString("f"));
+        QVERIFY(click("sendQueryQuestion"));
+        QTRY_COMPARE(conversation->property("count").toInt(), 4);
+        QVERIFY(click("closeQueryChat"));
+        QTRY_VERIFY(isClosed(chat));
+        QCOMPARE(conversation->property("count").toInt(), 0);
+
+        setZoom(.80);
+        const auto paragraphStart = wordBounds("Una");
+        const auto paragraphEnd = wordBounds("parrafo");
+        QVERIFY(!paragraphStart.isEmpty());
+        QVERIFY(!paragraphEnd.isEmpty());
+        arm("queryTextChoice", "query_text");
+        select({point(paragraphStart.center()), point(paragraphEnd.center())});
+        QTRY_VERIFY(isOpen(chat));
+        const auto paragraph = chat->property("contextText").toString();
+        QVERIFY(paragraph.contains("Una pregunta inicia"));
+        QVERIFY(paragraph.contains("otra linea del parrafo"));
+        QVERIFY(paragraph.contains('\n'));
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(isClosed(chat));
+
+        arm("queryTextChoice", "query_text");
+        QTest::mousePress(window, Qt::LeftButton, {}, point(paragraphStart.center()));
+        QTest::mouseMove(window, point(paragraphEnd.center()));
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTest::mouseRelease(window, Qt::LeftButton, {}, point(paragraphEnd.center()));
+        QTRY_COMPARE(window->property("queryMode").toString(), QString());
+        QVERIFY(isClosed(chat));
+        QVERIFY(backend.selectedText().isEmpty());
+        QCOMPARE(window->property("tool").toString(), QString("pen"));
+
+        const auto pdfPoint = [&](qreal x, qreal y) { return point({x / pageSize.width(), y / pageSize.height()}); };
+        arm("queryRegionChoice", "query_region");
+        QTest::mousePress(window, Qt::LeftButton, {}, pdfPoint(80, 160));
+        QTest::mouseMove(window, pdfPoint(200, 160));
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTest::mouseRelease(window, Qt::LeftButton, {}, pdfPoint(200, 160));
+        QTRY_COMPARE(window->property("queryMode").toString(), QString());
+        QVERIFY(isClosed(chat));
+        QVERIFY(!backend.dirty());
+
+        arm("queryRegionChoice", "query_region");
+        select({pdfPoint(80, 210), pdfPoint(140, 160), pdfPoint(200, 210), pdfPoint(140, 260)});
+        QTRY_VERIFY(isOpen(chat));
+        QCOMPARE(chat->property("contextKind").toString(), QString("region"));
+        QCOMPARE(chat->property("contextPage").toInt(), 0);
+        auto *thumbnail = visualChild(content, "queryContextImage");
+        QVERIFY(thumbnail);
+        QTRY_COMPARE(thumbnail->property("status").toInt(), 1); // Image.Ready
+        const auto crop = [&] {
+            const auto uri = chat->property("contextImage").toUrl().toString();
+            return QImage::fromData(QByteArray::fromBase64(uri.section(',', 1).toLatin1()));
+        };
+        const auto image = crop();
+        QVERIFY(!image.isNull());
+        QVERIFY(qAbs(qreal(image.width()) / image.height() - 1.2) < .05);
+        QCOMPARE(image.pixelColor(0, 0).alpha(), 0);
+        QCOMPARE(image.pixelColor(image.width() - 1, image.height() - 1).alpha(), 0);
+        const auto center = image.pixelColor(image.width() / 2, image.height() / 2);
+        const QColor illustrationColor("#278775");
+        QCOMPARE(center.alpha(), 255);
+        QVERIFY(qAbs(center.red() - illustrationColor.red()) <= 2);
+        QVERIFY(qAbs(center.green() - illustrationColor.green()) <= 2);
+        QVERIFY(qAbs(center.blue() - illustrationColor.blue()) <= 2);
+        QVERIFY(click("querySuggestion3"));
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_COMPARE(conversation->property("count").toInt(), 2);
+        QCOMPARE(crop(), image);
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(isClosed(chat));
+
+        setZoom(1.0);
+        arm("queryRegionChoice", "query_region");
+        select({pdfPoint(85, 324), pdfPoint(185, 324), pdfPoint(185, 357), pdfPoint(85, 357)});
+        QTRY_VERIFY(isOpen(chat));
+        const auto formula = crop();
+        QVERIFY(!formula.isNull());
+        bool hasInk = false;
+        for (int y = 0; y < formula.height() && !hasInk; ++y)
+            for (int x = 0; x < formula.width() && !hasInk; ++x) {
+                const auto color = formula.pixelColor(x, y);
+                hasInk = color.alpha() > 128 && color.lightness() < 80;
+            }
+        QVERIFY(hasInk);
+        QVERIFY(!backend.dirty());
+        const auto secondPath = tmp.filePath("other.pdf");
+        fixture(secondPath);
+        QVERIFY(backend.openFile(secondPath));
+        QTRY_VERIFY(isClosed(chat));
+        QCOMPARE(chat->property("contextPage").toInt(), -1);
+        QVERIFY(chat->property("contextImage").toUrl().isEmpty());
+
+        arm("queryTextChoice", "query_text");
+        QVERIFY(backend.openFile(path));
+        QTRY_COMPARE(window->property("queryMode").toString(), QString());
+        QCOMPARE(window->property("tool").toString(), QString("pen"));
+    }
+
     void standaloneDesktopDefaults() {
         QTemporaryDir tmp;
         Theme theme(tmp.path());
@@ -1013,6 +1253,132 @@ private slots:
         Backend reopened;
         QVERIFY(reopened.openFile(path));
         QCOMPARE(reopened.renderSync(scale), serialRaster(path, 0, scale));
+    }
+    void queryContourPreview() {
+        QTemporaryDir tmp;
+        const auto path = tmp.filePath("region.pdf");
+        {
+            QPdfWriter pdf(path);
+            pdf.setResolution(72);
+            pdf.setPageSize(QPageSize(QPageSize::A4));
+            pdf.setPageMargins(QMarginsF());
+            QPainter painter(&pdf);
+            QImage image(24, 24, QImage::Format_RGB32);
+            image.fill(QColor("#e93435"));
+            painter.drawImage(QRect(100, 100, 240, 240), image);
+            painter.setFont(QFont("Sans", 24));
+            painter.drawText(120, 420, QStringLiteral("x² + y² = z²"));
+        }
+        Backend backend;
+        QVERIFY(backend.openFile(path));
+        const auto size = backend.pageSizeAt(0);
+        auto normal = [size](QPointF point) {
+            return QPointF(point.x() / size.width(), point.y() / size.height());
+        };
+
+        const QPolygonF triangle{normal({100, 100}), normal({340, 100}),
+                                 normal({100, 340})};
+        const auto cutout = backend.previewContour(0, triangle);
+        QVERIFY(!cutout.isNull());
+        QCOMPARE(cutout.width(), cutout.height());
+        QVERIFY(cutout.width() <= 1200);
+        const auto center = cutout.pixelColor(cutout.width() / 4,
+                                              cutout.height() / 4);
+        QCOMPARE(center.alpha(), 255);
+        QVERIFY(qAbs(center.red() - 233) <= 2);
+        QVERIFY(qAbs(center.green() - 52) <= 2);
+        QVERIFY(qAbs(center.blue() - 53) <= 2);
+        QCOMPARE(cutout.pixelColor(cutout.width() * 3 / 4,
+                                   cutout.height() * 3 / 4).alpha(), 0);
+
+        const auto formula = backend.previewContour(
+            0, QPolygonF{normal({112, 388}), normal({350, 388}),
+                         normal({350, 427}), normal({112, 427})});
+        QVERIFY(!formula.isNull());
+        bool containsTextInk = false;
+        for (int y = 1; y < formula.height() - 1; ++y) {
+            for (int x = 1; x < formula.width() - 1; ++x) {
+                const auto pixel = formula.pixelColor(x, y);
+                containsTextInk |= pixel.alpha() == 255 && pixel.lightness() < 40;
+            }
+        }
+        QVERIFY(containsTextInk);
+
+        const auto narrow = backend.previewContour(
+            0, QPolygonF{{.1, .01}, {.13, .01}, {.13, .99}, {.1, .99}});
+        QVERIFY(!narrow.isNull());
+        QVERIFY(narrow.height() > narrow.width() * 30);
+        QVERIFY(narrow.height() <= 1200);
+        QVERIFY(backend.previewContour(
+            0, QPolygonF{{.1, .1}, {.2, .2}, {.3, .3}}).isNull());
+        QVERIFY(backend.marks(0).isEmpty());
+    }
+    void queryCanvasTextSelection() {
+        QTemporaryDir tmp;
+        const auto path = tmp.filePath("text.pdf");
+        fixture(path);
+        const auto original = read(path);
+        Backend backend;
+        QVERIFY(backend.openFile(path));
+        QQuickWindow window;
+        window.resize(800, 600);
+        PdfCanvas canvas(window.contentItem());
+        canvas.setBackend(&backend);
+        canvas.setSize(window.size());
+        canvas.setProperty("drawBackground", false);
+        QVERIFY(canvas.setProperty("tool", "query_text"));
+        window.show();
+        QTRY_VERIFY(window.isExposed());
+
+        QSignalSpy captures(&canvas, &PdfCanvas::querySelected);
+        const auto lines = backend.pageLines(0);
+        QVERIFY(lines.size() >= 2);
+        const auto first = lines[0].toMap().value("rect").toRectF();
+        const auto second = lines[1].toMap().value("rect").toRectF();
+        const auto movement = backend.searchText("movimiento").first().toMap()
+                                  .value("rects").toList().first().toRectF();
+        const auto select = [&](QSizeF pageSize, QPointF offset,
+                                QPointF lastPoint, bool cancel) {
+            canvas.setProperty("pagePixels", pageSize);
+            canvas.setProperty("viewOffset", offset);
+            const auto point = [&](QPointF normal) {
+                return (QPointF(normal.x() * pageSize.width(),
+                                normal.y() * pageSize.height()) - offset).toPoint();
+            };
+            const auto start = point({first.left() + .002, first.center().y()});
+            const auto end = point(lastPoint);
+            QTest::mousePress(&window, Qt::LeftButton, {}, start);
+            QTest::mouseMove(&window, end);
+            if (cancel)
+                canvas.setProperty("tool", "pen");
+            QTest::mouseRelease(&window, Qt::LeftButton, {}, end);
+        };
+        select({800, 1100}, {35, 45}, movement.center(), false);
+        QCOMPARE(captures.size(), 1);
+        auto selection = captures.takeFirst().first().toMap();
+        QCOMPARE(selection.value("kind").toString(), QString("text"));
+        QCOMPARE(selection.value("page").toInt(), 0);
+        QCOMPARE(selection.value("text").toString().trimmed(),
+                 QString("Ideas en movimiento"));
+        const auto quads = selection.value("quads").toList();
+        QVERIFY(!quads.isEmpty());
+        const auto position = quads.first().toMap().value("topLeft").toPointF();
+        QVERIFY(qAbs(position.x() - first.left()) < .01);
+        QVERIFY(qAbs(position.y() - first.top()) < .01);
+
+        select({1200, 1650}, {70, 80}, second.center(), false);
+        QCOMPARE(captures.size(), 1);
+        selection = captures.takeFirst().first().toMap();
+        const auto text = selection.value("text").toString();
+        QVERIFY(text.contains("Ideas en movimiento"));
+        QVERIFY(text.contains("\nUn espacio para pensar"));
+        QVERIFY(selection.value("quads").toList().size() > quads.size());
+
+        select({1200, 1650}, {70, 80}, second.center(), true);
+        QVERIFY(captures.isEmpty());
+        QVERIFY(backend.selectedText().isEmpty());
+        QVERIFY(backend.marks(0).isEmpty());
+        QCOMPARE(read(path), original);
     }
     void trackpadFramePackets() {
         QQuickWindow window;

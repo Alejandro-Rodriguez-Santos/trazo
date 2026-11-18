@@ -4,6 +4,7 @@
 #include <QFont>
 #include <QFutureWatcher>
 #include <QImage>
+#include <QPolygonF>
 #include <QMutex>
 #include <QObject>
 #include <QRectF>
@@ -114,8 +115,12 @@ public:
   Q_INVOKABLE void setViewColors(bool dark, const QColor &foreground = {},
                                  const QColor &background = {});
   Q_INVOKABLE QString selectedText() const { return m_selectionText; }
+  QVariantList selectedTextQuads(int page) const;
   QImage previewPage(int page, int width);
-  QImage previewRegion(int page, int width, QRectF region);
+  QImage previewRegion(int page, int width, QRectF region,
+                       int maximumEdge = 0,
+                       QTransform *normalizedToImage = nullptr);
+  QImage previewContour(int page, const QPolygonF &contour);
   QImage previewExternal(const QString &path, int page, int width);
   Q_INVOKABLE QString previewToken(const QString &path) const {
     return QString::fromLatin1(path.toUtf8().toBase64(

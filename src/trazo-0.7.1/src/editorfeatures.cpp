@@ -3,6 +3,7 @@
 #include <QFontMetricsF>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLineF>
 #include <QPainterPath>
 #include <QRegularExpression>
 #include <cmath>
@@ -173,7 +174,41 @@ QVariantMap Backend::annotationAt(int number, QPointF point,
 QVariantList Backend::annotationList(int kind) {
   return annotations(kind, false);
 }
-QVariantList Backend::stickyNotes(int number) {
+static QRectF highlightMarker(fz_context *ctx, pdf_annot *annot, QSizeF size) {
+  const int count = pdf_annot_quad_point_count(ctx, annot);
+  for (int i = 0; i < count; ++i) {
+    const auto quad = pdf_annot_quad_point(ctx, annot, i);
+    const QPointF corners[] = {{quad.ul.x, quad.ul.y}, {quad.ur.x, quad.ur.y},
+                               {quad.lr.x, quad.lr.y}, {quad.ll.x, quad.ll.y}};
+    const auto start = (corners[0] + corners[3]) / 2;
+    const auto end = (corners[1] + corners[2]) / 2;
+    const double width = QLineF(start, end).length();
+    const double height = QLineF(corners[1], corners[2]).length();
+    if (width <= 0 || height <= 0)
+      continue;
+    const auto center = end + (start - end) * qMin(.5, height / (2 * width));
+    double halfSide = 3;
+    // Keep the upright square within this quad, even for rotated text.
+    for (int edge = 0; edge < 4; ++edge) {
+      const auto delta = corners[(edge + 1) % 4] - corners[edge];
+      const auto relative = center - corners[edge];
+      const double normal = qAbs(delta.x()) + qAbs(delta.y());
+      if (normal <= 0) {
+        halfSide = 0;
+        break;
+      }
+      const double cross = delta.x() * relative.y() - delta.y() * relative.x();
+      halfSide = qMin(halfSide, .75 * qAbs(cross) / normal);
+    }
+    if (halfSide > 0)
+      return {(center.x() - halfSide) / size.width(),
+              (center.y() - halfSide) / size.height(),
+              2 * halfSide / size.width(), 2 * halfSide / size.height()};
+  }
+  return {};
+}
+
+QVariantList Backend::stickyNotes(int number, bool includeHighlights) {
   QVariantList notes;
   QMutexLocker lock(&m_mutex);
   if (!m_doc || number < 0 || number >= m_pages)
@@ -183,16 +218,27 @@ QVariantList Backend::stickyNotes(int number) {
     page = pdf_load_page(m_ctx, m_doc, number);
     for (auto annot = pdf_first_annot(m_ctx, page); annot;
          annot = pdf_next_annot(m_ctx, annot)) {
-      if (pdf_annot_type(m_ctx, annot) != PDF_ANNOT_TEXT)
+      const auto flags = pdf_annot_flags(m_ctx, annot);
+      if (flags & (PDF_ANNOT_IS_INVISIBLE | PDF_ANNOT_IS_HIDDEN | PDF_ANNOT_IS_NO_VIEW))
         continue;
-      const auto text = QString::fromUtf8(pdf_annot_contents(m_ctx, annot));
+      const auto kind = pdf_annot_type(m_ctx, annot);
+      const bool isHighlight = includeHighlights && kind == PDF_ANNOT_HIGHLIGHT &&
+                               highlightMode(m_ctx, annot) == QStringLiteral("cursor");
+      if (kind != PDF_ANNOT_TEXT && !isHighlight)
+        continue;
+      const auto text = isHighlight ? highlightComment(m_ctx, annot)
+                                    : QString::fromUtf8(pdf_annot_contents(m_ctx, annot));
       if (text.trimmed().isEmpty())
         continue;
-      notes.append(
-          QVariantMap{{"id", idOf(m_ctx, annot)},
-                      {"text", text},
-                      {"rect", normalizedRect(pdf_bound_annot(m_ctx, annot),
-                                              pageSizeAt(number))}});
+      const auto size = pageSizeAt(number);
+      const auto rect = isHighlight ? highlightMarker(m_ctx, annot, size)
+                                    : normalizedRect(pdf_bound_annot(m_ctx, annot), size);
+      if (isHighlight && rect.isEmpty())
+        continue;
+      notes.append(QVariantMap{{"id", idOf(m_ctx, annot)},
+                               {"text", text},
+                               {"rect", rect},
+                               {"highlight", isHighlight}});
     }
   });
   fz_drop_page(m_ctx, reinterpret_cast<fz_page *>(page));

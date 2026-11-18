@@ -73,7 +73,7 @@ public:
                                        bool commentableHighlightOnly = false);
   Q_INVOKABLE QVariantList annotationList(int kind = -1);
   Q_INVOKABLE QVariantList highlightList();
-  Q_INVOKABLE QVariantList stickyNotes(int page);
+  Q_INVOKABLE QVariantList stickyNotes(int page, bool includeHighlights = false);
   Q_INVOKABLE void recolorFreeText(int page, const QString &id, const QColor &color);
   Q_INVOKABLE void moveAnnotation(int page, const QString &id, QRectF rect);
   Q_INVOKABLE QVariantList selectAnnotations(int page, const QVariantList &points,

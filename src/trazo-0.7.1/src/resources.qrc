@@ -1,3 +1,5 @@
 <RCC><qresource prefix="/">
 <file>Main.qml</file><file>KineticScroll.qml</file><file>ReferenceSurface.qml</file><file>StickyNoteHover.qml</file><file>PlacedTextEditor.qml</file><file>ReaderController.qml</file><file>cursor.svg</file><file>sticky.svg</file><file>agent-skill.md</file><file>i18n/es.json</file>
+<file>hand.svg</file>
+<file>highlight.svg</file>
 </qresource></RCC>

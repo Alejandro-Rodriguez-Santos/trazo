@@ -12,7 +12,7 @@ Item {
     property point anchor: Qt.point(0,0)
     readonly property var notes: {
         const revision=document.revision
-        return visible && !suppressed ? document.stickyNotes(page) : []
+        return visible ? document.stickyNotes(page, true) : []
     }
     function dismiss() {
         if(showDelay)showDelay.stop()
@@ -23,17 +23,39 @@ Item {
     onSuppressedChanged: if(suppressed) dismiss()
     onVisibleChanged: if(!visible) dismiss()
     onOffsetChanged: dismiss()
+    onNotesChanged: dismiss()
     Repeater {
         model:hoverLayer.notes
         Item {
             id: icon
             required property var modelData
             readonly property rect bounds:modelData&&modelData.rect?modelData.rect:Qt.rect(0,0,0,0)
+            readonly property bool highlight: !!modelData.highlight
+            readonly property real markerSize: Math.min(9, bounds.width*hoverLayer.paperSize.width,
+                                                          bounds.height*hoverLayer.paperSize.height)
+            objectName: highlight ? "highlightCommentMarker" : ""
             x:bounds.x*hoverLayer.paperSize.width-hoverLayer.offset.x
+                +(highlight?(bounds.width*hoverLayer.paperSize.width-width)/2:0)
             y:bounds.y*hoverLayer.paperSize.height-hoverLayer.offset.y
-            width:Math.max(16,bounds.width*hoverLayer.paperSize.width)
-            height:Math.max(16,bounds.height*hoverLayer.paperSize.height)
+                +(highlight?(bounds.height*hoverLayer.paperSize.height-height)/2:0)
+            width:highlight?markerSize:Math.max(16,bounds.width*hoverLayer.paperSize.width)
+            height:highlight?markerSize:Math.max(16,bounds.height*hoverLayer.paperSize.height)
+            Rectangle {
+                anchors.fill:parent
+                visible:icon.highlight && icon.markerSize>0
+                radius:width*.2
+                color:"#fff1ac"
+                border.color:"#705017"
+                border.width:width*.16
+                Rectangle {
+                    anchors.centerIn:parent
+                    width:parent.width*.45
+                    height:parent.height*.14
+                    color:"#705017"
+                }
+            }
             HoverHandler {
+                enabled:!hoverLayer.suppressed
                 onHoveredChanged: {
                     if(hovered) {
                         hideDelay.stop()

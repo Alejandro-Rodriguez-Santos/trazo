@@ -35,10 +35,12 @@ activado, pues ese ajuste limita el dibujo con ratón, no la selección.
 - **Lápiz y resaltador:** el círculo de color muestra la tinta elegida y despliega sus
   colores y grosor. Cada herramienta de dibujo recupera sus últimos ajustes, también al
   volver a abrir Trazo. La tinta inicial es negra. El extremo borrador y el botón lateral de la tableta borran trazos.
-- **Resaltados:** el botón ▰ permite elegir el modo. El resaltador de texto sigue las
+- **Resaltados:** el botón con forma de subrayador permite elegir el modo. El resaltador de texto sigue las
   letras del PDF al arrastrar. El resaltado Sioyek usa una selección y una letra
   (`h` + `a`–`z`). El rotulador a mano sigue el trazo libre. `gh` muestra los
   fragmentos de texto y el tipo de cada resaltado.
+- **Menú de selección.** En modo Cursor, selecciona palabras del PDF y pulsa el botón derecho sobre ellas. Pasa el puntero sobre el tipo de resaltado para elegir PDF o Sioyek, o sobre el círculo de color de la misma fila para cambiar de tinta. Un clic sobre el tipo aplica el último ajuste.
+- **Comentarios de resaltado.** La opción Comentario asocia una nota al texto resaltado en el PDF. Un pequeño indicador dentro del resaltado señala los comentarios escritos. Puedes leerlos con el formato Markdown básico de las notas adhesivas y abrirlos con doble clic para editarlos.
 - **Goma:** el desplegable permite elegir entre borrar anotaciones y pintar blanco.
   La goma blanca cubre contenido existente, conservando la posibilidad de deshacerlo;
   el contenido cubierto sigue presente debajo de la tinta.

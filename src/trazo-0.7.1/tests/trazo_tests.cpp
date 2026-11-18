@@ -438,21 +438,45 @@ private slots:
         QVERIFY(backend.openFile(path));
         const auto rect = backend.searchText("Ideas en movimiento").first().toMap()
                               .value("rects").toList().first().toRectF();
+        const auto lastRect = backend.searchText("conectar").first().toMap()
+                                  .value("rects").toList().last().toRectF();
         backend.selectText(0, {rect.left() - .002, rect.center().y()},
-                           {rect.right() + .002, rect.center().y()});
-        const auto source = backend.selectedText();
-        const QString initial = QString::fromUtf8("Primera línea\nSegunda línea");
+                           {lastRect.right() + .002, lastRect.center().y()});
+        const auto source = backend.selectedText().simplified();
+        QVERIFY(source.contains("conectar"));
+        const QString initial = QString::fromUtf8("**Primera línea**\nSegunda línea");
         const QString edited = QString::fromUtf8("Comentario revisado · última versión");
         backend.commentSelection(Qt::yellow, QStringLiteral("  "));
         QVERIFY(backend.highlightList().isEmpty());
         backend.commentSelection(Qt::yellow, initial);
         auto highlight = [&] { return backend.highlightList().value(0).toMap(); };
         const auto id = highlight().value("id").toString();
+        const auto markers = [&] { return backend.stickyNotes(0, true); };
+        const auto markerRect = [&] { return markers().value(0).toMap().value("rect").toRectF(); };
+        const auto markerFits = [&] {
+            const auto marker = markerRect();
+            const auto size = backend.pageSizeAt(0);
+            return !marker.isEmpty() && marker.width() * size.width() <= 6.01 &&
+                   marker.height() * size.height() <= 6.01 &&
+                   backend.annotationAt(0, marker.topLeft(), true).value("id") == id &&
+                   backend.annotationAt(0, marker.topRight(), true).value("id") == id &&
+                   backend.annotationAt(0, marker.bottomLeft(), true).value("id") == id &&
+                   backend.annotationAt(0, marker.bottomRight(), true).value("id") == id;
+        };
         QVERIFY(!id.isEmpty());
         QCOMPARE(highlight().value("comment").toString(), initial);
         QCOMPARE(highlight().value("text").toString(), source);
+        QCOMPARE(markers().size(), 1);
+        QCOMPARE(markers().first().toMap().value("text").toString(), initial);
+        QVERIFY(rect.contains(markerRect()));
+        QVERIFY(markerFits());
+        backend.rotatePage(90);
+        QVERIFY(markerFits());
+        backend.undo();
+        QVERIFY(rect.contains(markerRect()));
         backend.undo();
         QVERIFY(backend.highlightList().isEmpty());
+        QVERIFY(markers().isEmpty());
         backend.redo();
         backend.setHighlightComment(0, id, edited);
         QCOMPARE(highlight().value("comment").toString(), edited);
@@ -462,11 +486,15 @@ private slots:
         QCOMPARE(highlight().value("comment").toString(), edited);
         backend.setHighlightComment(0, id, {});
         QVERIFY(highlight().value("comment").toString().isEmpty());
+        QVERIFY(markers().isEmpty());
         backend.undo();
+        backend.selectText(0, {rect.left() - .002, rect.center().y()},
+                           {lastRect.right() + .002, lastRect.center().y()});
         backend.highlightSelection(Qt::cyan, "b");
         const auto sioyek = backend.highlightList().last().toMap();
         backend.setHighlightComment(0, sioyek.value("id").toString(), edited);
         QVERIFY(backend.highlightList().last().toMap().value("comment").toString().isEmpty());
+        QCOMPARE(markers().size(), 1);
         QVERIFY(backend.save());
 
         auto external = Poppler::Document::load(path);
@@ -482,6 +510,7 @@ private slots:
         const auto saved = reopened.highlightList().first().toMap();
         QCOMPARE(saved.value("text").toString(), source);
         QCOMPARE(saved.value("comment").toString(), edited);
+        QCOMPARE(reopened.stickyNotes(0, true).first().toMap().value("text").toString(), edited);
     }
     void vectorFiguresAndWhiteout() {
         QTemporaryDir tmp;auto path=tmp.filePath("figures.pdf");fixture(path);Backend b;QVERIFY(b.openFile(path));
@@ -1162,9 +1191,7 @@ private slots:
         QTRY_VERIFY(canvas->width() > 400);
 
         auto menu = window->findChild<QObject *>("pdfSelectionMenu");
-        auto submenu = window->findChild<QObject *>("selectionHighlightMenu");
         QVERIFY(menu);
-        QVERIFY(submenu);
         const auto opened = [](QObject *popup) { return popup->property("opened").toBool(); };
         const auto closed = [](QObject *popup) { return !popup->property("visible").toBool(); };
         const auto center = [](QQuickItem *item) {
@@ -1217,21 +1244,37 @@ private slots:
         QTRY_VERIFY(opened(menu));
         repeat = visualChild(window->contentItem(), "repeatSelectionHighlight");
         QVERIFY(repeat);
+        auto colorButton = visualChild(window->contentItem(), "selectionHighlightColorButton");
+        QVERIFY(colorButton);
+        QCOMPARE(center(repeat).y(), center(colorButton).y());
+        QVERIFY(colorButton->property("text").toString().isEmpty());
+        auto flyout = visualChild(window->contentItem(), "selectionHighlightFlyout");
+        QVERIFY(flyout);
+        QVERIFY(!flyout->isVisible());
         QTest::mouseMove(window, center(repeat));
-        QTRY_VERIFY(opened(submenu));
+        QTRY_VERIFY(flyout->isVisible());
+        QTRY_VERIFY(visualChild(window->contentItem(), "selectionPdfHighlight"));
+        QVERIFY(!visualChild(window->contentItem(), "selectionHighlightColor_b"));
         auto sioyek = visualChild(window->contentItem(), "selectionSioyekHighlight");
         QVERIFY(sioyek);
+        // Move through the other half of the row before entering the mode flyout.
+        QTest::mouseMove(window, center(colorButton));
+        QTest::mouseMove(window, center(sioyek));
+        QTRY_VERIFY(sioyek->property("hovered").toBool());
+        QTest::qWait(220);
+        QCOMPARE(visualChild(window->contentItem(), "selectionSioyekHighlight"), sioyek);
         QTest::mouseClick(window, Qt::LeftButton, {}, center(sioyek));
         QTRY_VERIFY(closed(menu));
 
         QTest::mouseClick(window, Qt::RightButton, {}, selected);
         QTRY_VERIFY(opened(menu));
-        repeat = visualChild(window->contentItem(), "repeatSelectionHighlight");
-        QVERIFY(repeat);
-        QTest::mouseMove(window, center(repeat));
-        QTRY_VERIFY(opened(submenu));
+        QTest::mouseMove(window, center(colorButton));
+        QTRY_VERIFY(flyout->isVisible());
+        QVERIFY(!visualChild(window->contentItem(), "selectionSioyekHighlight"));
         auto blue = visualChild(window->contentItem(), "selectionHighlightColor_b");
         QVERIFY(blue);
+        QTest::mouseMove(window, center(blue));
+        QTRY_VERIFY(blue->property("hovered").toBool());
         QTest::mouseClick(window, Qt::LeftButton, {}, center(blue));
         QTRY_VERIFY(closed(menu));
 
@@ -1248,6 +1291,32 @@ private slots:
                 ++blueSioyekCount;
         }
         QCOMPARE(blueSioyekCount, 2);
+
+        const auto corner = QPointF(window->width() - 2, window->height() - 2);
+        QVERIFY(QMetaObject::invokeMethod(menu, "showAt", Q_ARG(QVariant, QVariant(corner))));
+        QTRY_VERIFY(opened(menu));
+        QTest::keyClick(window, Qt::Key_Down);
+        QTRY_VERIFY(repeat->hasActiveFocus());
+        QTest::keyClick(window, Qt::Key_Right);
+        QTRY_VERIFY(flyout->isVisible());
+        auto pdf = visualChild(window->contentItem(), "selectionPdfHighlight");
+        QVERIFY(pdf);
+        QTRY_VERIFY(pdf->hasActiveFocus());
+        QTest::keyClick(window, Qt::Key_Left);
+        QTRY_VERIFY(!flyout->isVisible());
+        QTRY_VERIFY(repeat->hasActiveFocus());
+        QTest::mouseMove(window, center(colorButton));
+        QTRY_VERIFY(flyout->isVisible());
+        const auto flyoutBounds = flyout->mapRectToScene(flyout->boundingRect());
+        QVERIFY(QRectF(0, 0, window->width(), window->height()).contains(flyoutBounds));
+        QVERIFY(flyoutBounds.right() < center(repeat).x());
+        auto orange = visualChild(window->contentItem(), "selectionHighlightColor_f");
+        QVERIFY(orange);
+        QTest::mouseMove(window, center(repeat));
+        QTest::mouseMove(window, center(orange));
+        QTRY_VERIFY(orange->property("hovered").toBool());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(closed(menu));
 
         QTest::mouseClick(window, Qt::RightButton, {}, selected);
         QTRY_VERIFY(opened(menu));
@@ -1326,18 +1395,62 @@ private slots:
         QTest::mouseDClick(window, Qt::LeftButton, Qt::NoModifier, hit());
         QTRY_VERIFY(dialog->property("opened").toBool());
         QCOMPARE(input->property("text").toString(), QString());
-        QTest::keyClick(window, Qt::Key_R);
+        const QString markdown = "## Idea principal\n\n**Recordar**";
+        input->setProperty("text", markdown);
         auto *save = visualChild(window->contentItem(), "saveHighlightComment");
         QVERIFY(save);
         QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
                           save->mapToScene({save->width() / 2, save->height() / 2}).toPoint());
         QTRY_VERIFY(!dialog->property("opened").toBool());
         QCOMPARE(backend.highlightList().first().toMap().value("comment").toString(),
-                 QString("r"));
+                 markdown);
         QTRY_VERIFY(!dialog->property("visible").toBool());
+        const auto marker = [&] { return visualChild(canvas, "highlightCommentMarker"); };
+        QTRY_VERIFY(marker());
+        QVERIFY(marker()->width() > 0 && marker()->width() <= 9);
+        const auto originalZoom = window->property("zoom").toReal();
+        const auto originalSize = canvas->property("pagePixels").toSizeF();
+        window->setProperty("zoom", originalZoom * 1.6);
+        QTRY_VERIFY(canvas->property("pagePixels").toSizeF().width() > originalSize.width());
+        const auto zoomedSize = canvas->property("pagePixels").toSizeF();
+        const auto offset = canvas->property("viewOffset").toPointF();
+        const auto topLeft = marker()->mapToItem(canvas, QPointF()) + offset;
+        const auto bottomRight = topLeft + QPointF(marker()->width(), marker()->height());
+        QVERIFY(marker()->width() > 0 && marker()->width() <= 9);
+        QVERIFY(rect.contains(QRectF(QPointF(topLeft.x() / zoomedSize.width(),
+                                             topLeft.y() / zoomedSize.height()),
+                                     QPointF(bottomRight.x() / zoomedSize.width(),
+                                             bottomRight.y() / zoomedSize.height()))));
+        window->setProperty("zoom", originalZoom);
+        QTRY_COMPARE(canvas->property("pagePixels").toSizeF(), originalSize);
+        const auto markerCenter = [&] {
+            auto *item = marker();
+            return item->mapToScene({item->width() / 2, item->height() / 2}).toPoint();
+        };
+        backend.undo();
+        QTRY_VERIFY(!marker());
+        backend.redo();
+        QTRY_VERIFY(marker());
+        QTest::mouseMove(window, markerCenter());
+        QTRY_VERIFY(visualChild(window->contentItem(), "stickyHoverText"));
+        auto *hoverText = visualChild(window->contentItem(), "stickyHoverText");
+        QTRY_VERIFY(hoverText->isVisible());
+        QCOMPARE(hoverText->property("text").toString(), backend.noteHtml(markdown));
+        QVERIFY(hoverText->property("text").toString().contains("<h2>Idea principal</h2>"));
+        QVERIFY(hoverText->property("text").toString().contains("<b>Recordar</b>"));
+        QTest::mouseMove(window, QPoint(10, 10));
+        QTRY_VERIFY(!hoverText->isVisible());
         QTest::mouseDClick(window, Qt::LeftButton, Qt::NoModifier, hit());
         QTRY_VERIFY(dialog->property("opened").toBool());
-        QCOMPARE(input->property("text").toString(), QString("r"));
+        auto *preview = visualChild(window->contentItem(), "highlightCommentPreview");
+        QVERIFY(preview && preview->isVisible());
+        QCOMPARE(preview->property("text").toString(), backend.noteHtml(markdown));
+        auto *edit = visualChild(window->contentItem(), "highlightCommentMode");
+        QVERIFY(edit);
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
+                          edit->mapToScene({edit->width() / 2, edit->height() / 2}).toPoint());
+        QTRY_COMPARE(window->activeFocusItem(), input);
+        QCOMPARE(input->property("text").toString(), markdown);
     }
     void realQmlInteraction() {
         QTemporaryDir tmp;auto path=tmp.filePath("notes.pdf");fixture(path);

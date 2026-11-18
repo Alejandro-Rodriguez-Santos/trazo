@@ -7,3 +7,9 @@ El [backend](../../src/trazo-0.7.1/src/editorfeatures.cpp) escribe el comentario
 ## Verificación
 
 Las pruebas `pdfHighlightCommentRoundTrip` y `pdfHighlightCommentDoubleClick` del [conjunto QtTest](../../src/trazo-0.7.1/tests/trazo_tests.cpp) cubren la creación, la edición, la cancelación, el borrado del comentario, el historial y la reapertura. Poppler comprueba de forma independiente el tipo de anotación y su contenido guardado.
+
+## Indicador y Markdown en 0.7.1-4
+
+Trazo coloca un indicador de hasta nueve píxeles lógicos dentro de un cuadrilátero del texto resaltado. Es una indicación del visor. El comentario permanece en el PDF en su Markdown original. Al pasar sobre el indicador se muestra la vista previa con el mismo renderizador que las notas adhesivas. Un doble clic sobre el resaltado abre la lectura y el botón Editar permite cambiar el Markdown.
+
+Las pruebas de comentario cubren resaltados multilínea, giro, zoom, eliminación del comentario, deshacer, rehacer y reapertura. Las de interfaz comprueban el indicador y la lectura y edición del Markdown.

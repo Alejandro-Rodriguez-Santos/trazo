@@ -71,6 +71,7 @@ ApplicationWindow {
         if (!selection.trim()) return
         highlightCommentDialog.annotation = ({})
         highlightCommentDialog.sourceText = selection
+        highlightCommentDialog.showingPreview = false
         highlightCommentInput.text = ""
         highlightCommentDialog.open()
     }
@@ -81,6 +82,7 @@ ApplicationWindow {
         highlightCommentDialog.annotation = annotation
         highlightCommentDialog.sourceText = annotation.text || ""
         highlightCommentInput.text = annotation.comment || ""
+        highlightCommentDialog.showingPreview = !!highlightCommentInput.text.trim()
         highlightCommentDialog.open()
     }
 
@@ -701,7 +703,7 @@ ApplicationWindow {
                     onHighlightCommentRequested: function(item) { win.editHighlightComment(item) }
                     onSelectionMenuRequested: function(position) {
                         const point = pageCanvas.mapToItem(selectionMenu.parent, position.x, position.y)
-                        selectionMenu.popup(point.x, point.y)
+                        selectionMenu.showAt(point)
                     }
                     onReferenceRequested:function(page,point,overview){win.openReference(page,point,overview)}
                     Rectangle{visible:extra.visualMark.page===index;property rect line:extra.visualMark.rect||Qt.rect(0,0,0,0);x:line.x*pageCanvas.pagePixels.width-pageCanvas.viewOffset.x;y:(line.y+(extra.rulerBox?0:line.height))*pageCanvas.pagePixels.height-pageCanvas.viewOffset.y;width:line.width*pageCanvas.pagePixels.width;height:extra.rulerBox?line.height*pageCanvas.pagePixels.height:2;color:"#504d98ff";border.color:extra.rulerBox?"#6071b8ff":"transparent"}
@@ -807,8 +809,38 @@ ApplicationWindow {
         width:466;height:46;radius:23;color:"#ed20252c";border.color:"#414955"
         Row{
             anchors.centerIn:parent;spacing:0
-            Repeater{model:[{key:"cursor",icon:"",label:qsTr("Cursor / select text")},{key:"hand",icon:"↔",label:qsTr("Hand")},{key:"pen",icon:"✎",label:qsTr("Pen")},{key:"highlight",icon:"▰",label:qsTr("Highlight tools")},{key:"eraser",icon:"⌫",label:qsTr("Eraser")},{key:"selection",icon:"⬚",label:qsTr("Select annotations")},{key:"text",icon:"T",label:qsTr("Add text")},{key:"sticky",icon:"",label:qsTr("Sticky note")}]
-                ToolButton{required property var modelData;objectName:"tool_"+modelData.key;width:42;height:42;text:modelData.icon;icon.source:modelData.key==="cursor"?"qrc:/cursor.svg":modelData.key==="sticky"?"qrc:/sticky.svg":"";icon.color:checked?theme.accent:"#dce4ee";font.pixelSize:20;checked:win.tool===modelData.key||(modelData.key==="highlight"&&win.tool==="text_highlight")||(modelData.key==="eraser"&&win.tool==="whiteout")||(modelData.key==="selection"&&(win.tool==="lasso"||win.tool==="box_select"));checkable:true;onClicked:modelData.key==="highlight"?highlightOptions.open():modelData.key==="eraser"?eraserOptions.open():modelData.key==="selection"?selectionOptions.open():win.chooseTool(modelData.key);ToolTip.visible:hovered;ToolTip.text:modelData.label}
+            Repeater {
+                model: [
+                    {key:"cursor", source:"qrc:/cursor.svg", label:qsTr("Cursor / select text")},
+                    {key:"hand", source:"qrc:/hand.svg", label:qsTr("Hand")},
+                    {key:"pen", text:"✎", label:qsTr("Pen")},
+                    {key:"highlight", source:"qrc:/highlight.svg", label:qsTr("Highlight tools")},
+                    {key:"eraser", text:"⌫", label:qsTr("Eraser")},
+                    {key:"selection", text:"⬚", label:qsTr("Select annotations")},
+                    {key:"text", text:"T", label:qsTr("Add text")},
+                    {key:"sticky", source:"qrc:/sticky.svg", label:qsTr("Sticky note")}
+                ]
+                ToolButton {
+                    required property var modelData
+                    objectName:"tool_"+modelData.key
+                    width:42
+                    height:42
+                    text:modelData.text ?? ""
+                    icon.source:modelData.source ?? ""
+                    icon.color:checked?theme.accent:"#dce4ee"
+                    font.pixelSize:20
+                    checked:win.tool===modelData.key
+                            ||(modelData.key==="highlight"&&win.tool==="text_highlight")
+                            ||(modelData.key==="eraser"&&win.tool==="whiteout")
+                            ||(modelData.key==="selection"&&(win.tool==="lasso"||win.tool==="box_select"))
+                    checkable:true
+                    onClicked:modelData.key==="highlight"?highlightOptions.open()
+                              :modelData.key==="eraser"?eraserOptions.open()
+                              :modelData.key==="selection"?selectionOptions.open()
+                              :win.chooseTool(modelData.key)
+                    ToolTip.visible:hovered
+                    ToolTip.text:modelData.label
+                }
             }
             ToolButton{id:optionsButton;objectName:"drawingOptions";focusPolicy:Qt.NoFocus;width:38;height:42;onClicked:toolOptions.open();contentItem:Item{Rectangle{objectName:"colorIndicator";anchors.centerIn:parent;width:20;height:20;radius:10;color:win.inkColor;border.color:"#aeb8c8";border.width:1}}}
             ToolButton{objectName:"figureOptionsButton";width:36;height:42;text:"△";font.pixelSize:22;onClicked:figureOptions.open();ToolTip.visible:hovered;ToolTip.text:qsTr("Figures")}
@@ -908,78 +940,256 @@ ApplicationWindow {
         }
         onClosed:reader.forceActiveFocus()
     }
-    Menu {
+    Popup {
         id: selectionMenu
         objectName: "pdfSelectionMenu"
-        cascade: true
-        popupType: Popup.Item
         parent: Overlay.overlay
-        title: qsTr("Selected text")
-        width: 308
-        MenuItem {
-            objectName: "copyPdfSelection"
-            text: qsTr("Copy")
-            onTriggered: backend.copySelection()
+        modal: false
+        focus: true
+        padding: 0
+        background: null
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+
+        readonly property string pdfMode: qsTr("PDF text highlight")
+        readonly property string sioyekMode: qsTr("Sioyek highlight")
+        readonly property var colorNames: [qsTr("Yellow"), qsTr("Blue"), qsTr("Red"),
+                                           qsTr("Green"), qsTr("Purple"), qsTr("Orange")]
+        readonly property int panelWidth: 246
+        readonly property int menuPadding: 6
+        readonly property int rowHeight: 34
+        readonly property int flyoutWidth: 210
+        property int panelX: 0
+        property int panelY: 0
+        property bool flyoutOnRight: true
+        property string flyout: ""
+        readonly property bool hasFlyout: flyout !== ""
+        readonly property int panelHeight: 3 * rowHeight + 2 * menuPadding
+        readonly property int flyoutHeight: (flyout === "mode" ? 2 : colorNames.length)
+                                             * rowHeight + 2 * menuPadding
+        readonly property int flyoutY: Math.min(panelY + menuPadding + rowHeight,
+                                                parent.height - flyoutHeight)
+        x: panelX - (hasFlyout && !flyoutOnRight ? flyoutWidth : 0)
+        y: hasFlyout ? Math.min(panelY, flyoutY) : panelY
+        width: panelWidth + (hasFlyout ? flyoutWidth : 0)
+        height: hasFlyout ? Math.max(panelY + panelHeight, flyoutY + flyoutHeight) - y
+                          : panelHeight
+
+        function showAt(point) {
+            panelX = Math.max(0, Math.min(point.x, parent.width - panelWidth))
+            panelY = Math.max(0, Math.min(point.y, parent.height - panelHeight))
+            flyoutOnRight = panelX + panelWidth + flyoutWidth <= parent.width
+            open()
         }
-        delegate: MenuItem {
-            id: menuEntry
-            objectName: subMenu === selectionHighlightMenu ? "repeatSelectionHighlight" : ""
+
+        function hoverFlyout(name) {
+            // The pointer may cross the other control on its way to the flyout.
+            if (flyout === name) {
+                hoverDelay.stop()
+                return
+            }
+            hoverDelay.destination = name
+            hoverDelay.restart()
+        }
+
+        function focusFlyout(name) {
+            hoverDelay.stop()
+            flyout = name
+            flyoutEntries.itemAt(0).forceActiveFocus(Qt.TabFocusReason)
+        }
+
+        function applyHighlight(mode, color) {
+            close()
+            extra.applySelectionHighlight(mode, color)
+        }
+
+        onOpened: copySelection.forceActiveFocus()
+        onClosed: {
+            hoverDelay.stop()
+            flyout = ""
+            win.restoreEditorFocus()
+        }
+
+        Timer {
+            id: hoverDelay
+            interval: 180
+            property string destination
+            onTriggered: selectionMenu.flyout = destination
+        }
+
+        component SelectionPanel: Rectangle {
+            color: "#f51a1e25"
+            radius: 8
+            border.color: "#424b59"
+        }
+
+        component SelectionAction: ItemDelegate {
+            id: action
+            property color swatch: "transparent"
+            height: selectionMenu.rowHeight
             hoverEnabled: true
-            MouseArea {
-                anchors.fill: parent
-                enabled: menuEntry.subMenu === selectionHighlightMenu
-                onClicked: {
-                    selectionMenu.dismiss()
-                    extra.applySelectionHighlight(extra.selectionHighlightMode, extra.selectionHighlightColor)
-                }
+            focusPolicy: Qt.StrongFocus
+            padding: 8
+            font.pixelSize: 13
+            Keys.onReturnPressed: clicked()
+            Keys.onEnterPressed: clicked()
+            background: Rectangle {
+                radius: 4
+                color: action.pressed ? "#465163"
+                     : action.hovered || action.visualFocus ? "#343e4c" : "transparent"
             }
-        }
-        Menu {
-            id: selectionHighlightMenu
-            objectName: "selectionHighlightMenu"
-            readonly property string pdfMode: qsTr("PDF text highlight")
-            readonly property string sioyekMode: qsTr("Sioyek highlight")
-            readonly property var names: [qsTr("Yellow"), qsTr("Blue"), qsTr("Red"),
-                                          qsTr("Green"), qsTr("Purple"), qsTr("Orange")]
-            title: (extra.selectionHighlightMode === "sioyek" ? sioyekMode : pdfMode)
-                   + " · " + names[extra.selectionHighlightColor.charCodeAt(0) - 97]
-            width: 224
-            MenuItem {
-                objectName: "selectionPdfHighlight"
-                text: selectionHighlightMenu.pdfMode
-                onTriggered: extra.applySelectionHighlight("pdf", extra.selectionHighlightColor)
-            }
-            MenuItem {
-                objectName: "selectionSioyekHighlight"
-                text: selectionHighlightMenu.sioyekMode
-                onTriggered: extra.applySelectionHighlight("sioyek", extra.selectionHighlightColor)
-            }
-            MenuSeparator {}
-            Instantiator {
-                model: selectionHighlightMenu.names
-                onObjectAdded: function(index, item) { selectionHighlightMenu.insertItem(index + 3, item) }
-                onObjectRemoved: function(index, item) { selectionHighlightMenu.removeItem(item) }
-                delegate: MenuItem {
-                    required property int index
-                    required property string modelData
-                    readonly property string highlightLetter: String.fromCharCode(97 + index)
-                    objectName: "selectionHighlightColor_" + highlightLetter
-                    text: modelData
-                    leftPadding: 34
+            contentItem: Row {
+                spacing: 8
+                Item {
+                    visible: action.swatch.a > 0
+                    width: action.text ? 14 : parent.width
+                    height: parent.height
                     Rectangle {
-                        x: 14
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 12; height: 12; radius: 6
-                        color: extra.highlightColor(highlightLetter)
+                        anchors.centerIn: parent
+                        width: 14
+                        height: 14
+                        radius: width / 2
+                        color: action.swatch
+                        border.color: "#606875"
                     }
-                    onTriggered: extra.applySelectionHighlight(extra.selectionHighlightMode, highlightLetter)
+                }
+                Label {
+                    visible: !!action.text
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: parent.width - (action.swatch.a > 0 ? 22 : 0)
+                    color: "#dce4ee"
+                    text: action.text
+                    font: action.font
+                    elide: Text.ElideRight
                 }
             }
         }
-        MenuItem {
-            objectName: "commentPdfSelection"
-            text: qsTr("Comment")
-            onTriggered: win.openSelectionComment()
+
+        contentItem: Item {
+            HoverHandler {
+                onHoveredChanged: if (!hovered) selectionMenu.hoverFlyout("")
+            }
+
+            SelectionPanel {
+                x: selectionMenu.panelX - selectionMenu.x
+                y: selectionMenu.panelY - selectionMenu.y
+                width: selectionMenu.panelWidth
+                height: selectionMenu.panelHeight
+
+                Column {
+                    anchors.fill: parent
+                    anchors.margins: selectionMenu.menuPadding
+                    SelectionAction {
+                        id: copySelection
+                        objectName: "copyPdfSelection"
+                        width: parent.width
+                        text: qsTr("Copy")
+                        onHoveredChanged: if (hovered) selectionMenu.hoverFlyout("")
+                        Keys.onDownPressed: repeatSelection.forceActiveFocus(Qt.TabFocusReason)
+                        onClicked: {
+                            selectionMenu.close()
+                            backend.copySelection()
+                        }
+                    }
+                    Row {
+                        width: parent.width
+                        SelectionAction {
+                            id: repeatSelection
+                            objectName: "repeatSelectionHighlight"
+                            width: parent.width - colorSelection.width - divider.width
+                            text: extra.selectionHighlightMode === "sioyek"
+                                  ? selectionMenu.sioyekMode : selectionMenu.pdfMode
+                            onHoveredChanged: if (hovered) selectionMenu.hoverFlyout("mode")
+                            Keys.onRightPressed: selectionMenu.focusFlyout("mode")
+                            Keys.onUpPressed: copySelection.forceActiveFocus(Qt.TabFocusReason)
+                            Keys.onDownPressed: commentSelection.forceActiveFocus(Qt.TabFocusReason)
+                            onClicked: selectionMenu.applyHighlight(extra.selectionHighlightMode,
+                                                                    extra.selectionHighlightColor)
+                        }
+                        Rectangle {
+                            id: divider
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 1
+                            height: 22
+                            color: "#424b59"
+                        }
+                        SelectionAction {
+                            id: colorSelection
+                            objectName: "selectionHighlightColorButton"
+                            width: 42
+                            swatch: extra.highlightColor(extra.selectionHighlightColor)
+                            Accessible.name: qsTr("Highlight color") + " · " + selectionMenu.colorNames[
+                                extra.selectionHighlightColor.charCodeAt(0) - 97]
+                            onHoveredChanged: if (hovered) selectionMenu.hoverFlyout("color")
+                            Keys.onRightPressed: selectionMenu.focusFlyout("color")
+                            Keys.onUpPressed: copySelection.forceActiveFocus(Qt.TabFocusReason)
+                            Keys.onDownPressed: commentSelection.forceActiveFocus(Qt.TabFocusReason)
+                            onClicked: selectionMenu.focusFlyout("color")
+                        }
+                    }
+                    SelectionAction {
+                        id: commentSelection
+                        objectName: "commentPdfSelection"
+                        width: parent.width
+                        text: qsTr("Comment")
+                        onHoveredChanged: if (hovered) selectionMenu.hoverFlyout("")
+                        Keys.onUpPressed: repeatSelection.forceActiveFocus(Qt.TabFocusReason)
+                        onClicked: {
+                            selectionMenu.close()
+                            win.openSelectionComment()
+                        }
+                    }
+                }
+            }
+
+            SelectionPanel {
+                objectName: "selectionHighlightFlyout"
+                visible: selectionMenu.hasFlyout
+                x: selectionMenu.flyoutOnRight ? selectionMenu.panelWidth : 0
+                y: selectionMenu.flyoutY - selectionMenu.y
+                width: selectionMenu.flyoutWidth
+                height: selectionMenu.flyoutHeight
+
+                HoverHandler { onHoveredChanged: if (hovered) hoverDelay.stop() }
+                Column {
+                    anchors.fill: parent
+                    anchors.margins: selectionMenu.menuPadding
+
+                    Repeater {
+                        id: flyoutEntries
+                        model: selectionMenu.flyout === "mode"
+                               ? [selectionMenu.pdfMode, selectionMenu.sioyekMode]
+                               : selectionMenu.colorNames
+                        SelectionAction {
+                            required property int index
+                            required property string modelData
+                            readonly property bool isMode: selectionMenu.flyout === "mode"
+                            readonly property string letter: String.fromCharCode(97 + index)
+                            objectName: isMode
+                                        ? (index === 0 ? "selectionPdfHighlight" : "selectionSioyekHighlight")
+                                        : "selectionHighlightColor_" + letter
+                            width: parent.width
+                            text: modelData
+                            swatch: isMode ? "transparent" : extra.highlightColor(letter)
+                            Keys.onUpPressed: flyoutEntries.itemAt(Math.max(0, index - 1))
+                                                           .forceActiveFocus(Qt.TabFocusReason)
+                            Keys.onDownPressed: flyoutEntries.itemAt(Math.min(flyoutEntries.count - 1, index + 1))
+                                                             .forceActiveFocus(Qt.TabFocusReason)
+                            Keys.onLeftPressed: {
+                                const opener = isMode ? repeatSelection : colorSelection
+                                selectionMenu.flyout = ""
+                                opener.forceActiveFocus(Qt.TabFocusReason)
+                            }
+                            onClicked: {
+                                if (isMode)
+                                    selectionMenu.applyHighlight(index === 0 ? "pdf" : "sioyek",
+                                                                 extra.selectionHighlightColor)
+                                else
+                                    selectionMenu.applyHighlight(extra.selectionHighlightMode, letter)
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
     Popup {
@@ -1109,13 +1319,19 @@ ApplicationWindow {
         objectName: "highlightCommentDialog"
         property var annotation: ({})
         property string sourceText: ""
+        property bool showingPreview: false
+        property bool drafting: true
         anchors.centerIn: parent
         width: 460
         modal: true
         focus: true
         closePolicy: Popup.CloseOnEscape
         title: qsTr("Highlight comment")
-        onOpened: highlightCommentInput.forceActiveFocus()
+        onOpened: {
+            drafting = !showingPreview
+            if (showingPreview) commentMode.forceActiveFocus()
+            else highlightCommentInput.forceActiveFocus()
+        }
         onClosed: reader.forceActiveFocus()
         contentItem: ColumnLayout {
             Label {
@@ -1130,23 +1346,59 @@ ApplicationWindow {
             ScrollView {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 150
+                visible: !highlightCommentDialog.showingPreview
                 TextArea {
                     id: highlightCommentInput
                     objectName: "highlightCommentInput"
                     placeholderText: qsTr("Write a comment")
                     wrapMode: TextEdit.Wrap
+                    textFormat: TextEdit.PlainText
+                }
+            }
+            ScrollView {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 150
+                visible: highlightCommentDialog.showingPreview
+                clip: true
+                contentWidth: availableWidth
+                background: Rectangle { color: "#fff1ac"; border.color: "#d6b75c"; radius: 7 }
+                Text {
+                    objectName: "highlightCommentPreview"
+                    width: parent.width
+                    padding: 12
+                    text: backend.noteHtml(highlightCommentInput.text)
+                    textFormat: Text.RichText
+                    wrapMode: Text.Wrap
+                    font.family: "Nimbus Sans"
+                    font.pixelSize: 15
+                    color: "#302c1e"
                 }
             }
         }
         footer: DialogButtonBox {
             Button {
-                text: qsTr("Cancel")
+                id: commentMode
+                objectName: "highlightCommentMode"
+                text: highlightCommentDialog.showingPreview ? qsTr("Edit") : qsTr("Preview")
+                visible: !!highlightCommentInput.text.trim() || highlightCommentDialog.showingPreview
+                DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
+                onClicked: {
+                    highlightCommentDialog.showingPreview = !highlightCommentDialog.showingPreview
+                    if (!highlightCommentDialog.showingPreview) {
+                        highlightCommentDialog.drafting = true
+                        highlightCommentInput.forceActiveFocus()
+                    }
+                }
+            }
+            Button {
+                text: highlightCommentDialog.drafting ? qsTr("Cancel") : qsTr("Close")
                 DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
                 onClicked: highlightCommentDialog.reject()
             }
             Button {
                 objectName: "saveHighlightComment"
                 text: qsTr("Save")
+                visible: highlightCommentDialog.drafting
                 enabled: !!highlightCommentDialog.annotation.id || !!highlightCommentInput.text.trim()
                 DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole
                 onClicked: highlightCommentDialog.accept()

@@ -20,3 +20,8 @@ La compilación limpia del paquete 0.7.1-6 pasó las 39 pruebas de QtTest.
 Se sustituye el lazo por un rectángulo definido por las esquinas de inicio y fin del arrastre. La opción de página completa toma toda la página actual independientemente del zoom. El contexto de una pregunta puede incluir varias selecciones, incluso de páginas distintas. Cerrar el panel para leer y hacer otra selección continúa la conversación. El historial y Nuevo chat permiten cambiar de conversación de forma explícita.
 
 La interfaz separa el historial de mensajes de los adjuntos pendientes de envío. Las preguntas sugeridas se presentan en español con independencia del idioma del escritorio. El selector de modelo debe ofrecer instrucciones utilizables aunque todavía no se haya configurado ningún perfil. La conexión a una IA real sigue pendiente.
+
+El historial global conserva el chat activo, el borrador y las páginas de procedencia de cada adjunto, también al cambiar de documento. El [almacenamiento local](../../src/trazo-0.7.1/src/queryhistory.cpp) escribe el historial de forma atómica y guarda los PNG aparte, identificados por su contenido para reutilizar recortes idénticos. Los perfiles identifican proveedor y modelo y permiten cambiar la opción elegida. El prototipo no guarda claves ni hace peticiones a proveedores.
+
+La prueba de interfaz verifica el arrastre de la esquina superior izquierda, el alta de dos perfiles, el cambio de modelo, Nuevo chat y la recuperación de una conversación anterior. Las pruebas de selección comparan los píxeles del recorte rectangular y de la miniatura recuperada, adjuntan una segunda área de otra página y comprueban que cancelar el gesto conserva el borrador.
+La compilación limpia del paquete 0.7.1-7 pasó las 42 pruebas de QtTest.

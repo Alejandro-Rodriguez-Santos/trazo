@@ -33,7 +33,7 @@ Popup {
     property var attachments: []
     property var lastAttachments: []
     property var profile: ({})
-    property bool useProfile: false
+    property var profiles: []
     property bool loaded: false
     property string panel: ""
 
@@ -57,8 +57,8 @@ Popup {
 
     function readHistory() {
         const history = backend.queryHistory()
-        threads = history.chats
-        activeChatId = history.activeId
+        threads = history.chats ?? []
+        activeChatId = history.activeId ?? ""
         const thread = threads.find(item => item.id === activeChatId)
         attachments = thread?.attachments ?? []
         lastAttachments = []
@@ -74,10 +74,25 @@ Popup {
     function prepare() {
         if (loaded)
             return
-        profile = backend.queryProfile()
-        useProfile = !!profile.model
+        reloadProfiles()
         readHistory()
         loaded = true
+    }
+
+    function reloadProfiles() {
+        profiles = backend.queryProfiles()
+        profile = backend.queryProfile()
+    }
+
+    function selectProfile(provider, model) {
+        if (backend.selectQueryProfile(provider, model))
+            reloadProfiles()
+    }
+
+    function showProviderSetup() {
+        providerName.clear()
+        providerModel.clear()
+        panel = "setup"
     }
 
     function ensureThread() {
@@ -89,6 +104,11 @@ Popup {
     function storeDraft() {
         if (activeChatId)
             backend.saveQueryDraft(activeChatId, question.text, attachments)
+    }
+
+    function storePrompt() {
+        if (ensureThread())
+            backend.saveQueryPrompt(activeChatId, question.text)
     }
 
     function openSelection(selection) {
@@ -225,7 +245,7 @@ Popup {
             }
             Image {
                 objectName: card.pending ? "queryContextImage" : "sentQueryContextImage"
-                visible: card.selection.kind === "region"
+                visible: card.selection.kind === "region" || card.selection.kind === "page"
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 fillMode: Image.PreserveAspectFit
@@ -299,7 +319,7 @@ Popup {
                             chat.panel = ""
                             question.forceActiveFocus()
                         } else {
-                            chat.threads = chat.backend.queryHistory().chats
+                            chat.threads = chat.backend.queryHistory().chats ?? []
                             chat.panel = "history"
                         }
                     }
@@ -326,36 +346,48 @@ Popup {
                     id: modelSelector
                     objectName: "queryModelSelector"
                     Layout.maximumWidth: 216
-                    text: (chat.useProfile ? chat.profile.model : qsTr("Choose model")) + "  ▾"
+                    text: (chat.profile.model || (chat.profiles.length
+                           ? qsTr("Local simulation") : qsTr("Choose model"))) + "  ▾"
                     Accessible.name: qsTr("Choose model")
-                    onClicked: modelMenu.open()
+                    onClicked: {
+                        if (chat.profiles.length)
+                            modelMenu.open()
+                        else
+                            chat.showProviderSetup()
+                    }
                     Menu {
                         id: modelMenu
                         objectName: "queryModelMenu"
+                        popupType: Popup.Item
+                        exit: Transition {}
                         y: modelSelector.height
                         width: Math.max(modelSelector.width, 214)
                         MenuItem {
+                            objectName: "queryLocalModel"
                             text: qsTr("Local simulation")
                             checkable: true
-                            checked: !chat.useProfile
-                            onTriggered: chat.useProfile = false
+                            checked: !chat.profile.model
+                            onTriggered: chat.selectProfile("", "")
                         }
-                        MenuItem {
-                            visible: !!chat.profile.model
-                            height: visible ? implicitHeight : 0
-                            text: chat.profile.model || ""
-                            checkable: true
-                            checked: chat.useProfile
-                            onTriggered: chat.useProfile = true
+                        Instantiator {
+                            model: chat.profiles
+                            onObjectAdded: (index, item) => modelMenu.insertItem(index + 1, item)
+                            onObjectRemoved: (index, item) => modelMenu.removeItem(item)
+                            delegate: MenuItem {
+                                required property int index
+                                required property var modelData
+                                objectName: "queryModelOption" + index
+                                text: modelData.provider + " · " + modelData.model
+                                checkable: true
+                                checked: modelData.provider === chat.profile.provider &&
+                                         modelData.model === chat.profile.model
+                                onTriggered: chat.selectProfile(modelData.provider, modelData.model)
+                            }
                         }
                         MenuItem {
                             objectName: "queryProviderSetup"
-                            text: chat.profile.model ? qsTr("Edit provider…") : qsTr("Set up a provider…")
-                            onTriggered: {
-                                providerName.text = chat.profile.provider || ""
-                                providerModel.text = chat.profile.model || ""
-                                chat.panel = "setup"
-                            }
+                            text: qsTr("Add provider…")
+                            onTriggered: chat.showProviderSetup()
                         }
                     }
                 }
@@ -507,13 +539,22 @@ Popup {
                         color: chat.muted
                     }
 
-                    ChatButton {
-                        objectName: "addQueryProvider"
+                    RowLayout {
                         visible: chat.panel === "setup"
-                        text: chat.profile.model ? qsTr("Edit provider") : qsTr("Add provider")
-                        onClicked: {
-                            chat.panel = "profile"
-                            providerName.forceActiveFocus()
+                        ChatButton {
+                            objectName: "addQueryProvider"
+                            text: qsTr("Add provider")
+                            onClicked: {
+                                chat.panel = "profile"
+                                providerName.forceActiveFocus()
+                            }
+                        }
+                        ChatButton {
+                            text: qsTr("Cancel")
+                            onClicked: {
+                                chat.panel = ""
+                                question.forceActiveFocus()
+                            }
                         }
                     }
                     TextField {
@@ -543,8 +584,7 @@ Popup {
                             enabled: !!providerName.text.trim() && !!providerModel.text.trim()
                             onClicked: {
                                 if (chat.backend.saveQueryProfile(providerName.text, providerModel.text)) {
-                                    chat.profile = chat.backend.queryProfile()
-                                    chat.useProfile = true
+                                    chat.reloadProfiles()
                                     chat.panel = ""
                                     question.forceActiveFocus()
                                 }
@@ -594,8 +634,7 @@ Popup {
                         onClicked: {
                             question.text = modelData
                             question.cursorPosition = question.length
-                            if (chat.ensureThread())
-                                chat.storeDraft()
+                            chat.storePrompt()
                             question.forceActiveFocus()
                         }
                     }
@@ -663,6 +702,8 @@ Popup {
                             Menu {
                                 id: areaMenu
                                 objectName: "queryAreaMenu"
+                                popupType: Popup.Item
+                                exit: Transition {}
                                 y: -height
                                 MenuItem {
                                     objectName: "queryAddAreaAction"
@@ -679,11 +720,7 @@ Popup {
                             selectByMouse: true
                             placeholderText: qsTr("Write a question…")
                             Accessible.name: qsTr("Question")
-                            acceptedButtons: Qt.LeftButton
-                            onTextEdited: {
-                                if (chat.ensureThread())
-                                    chat.storeDraft()
-                            }
+                            onTextEdited: chat.storePrompt()
                             onAccepted: chat.sendQuestion()
                         }
                         ChatButton {

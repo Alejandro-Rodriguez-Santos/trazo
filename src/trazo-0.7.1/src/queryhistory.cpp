@@ -232,6 +232,15 @@ bool Backend::activateQueryChat(const QString &id) {
   });
 }
 
+bool Backend::saveQueryPrompt(const QString &id, const QString &prompt) {
+  return editQueryHistory([&](QVariantMap &history) {
+    return editChat(history, id, [&](QVariantMap &chat) {
+      chat["prompt"] = prompt;
+      return true;
+    });
+  });
+}
+
 bool Backend::saveQueryDraft(const QString &id, const QString &prompt,
                              const QVariantList &attachments) {
   return editQueryHistory([&](QVariantMap &history) {
@@ -269,23 +278,75 @@ bool Backend::appendQueryTurn(const QString &id, const QString &question,
   });
 }
 
+namespace {
+QVariantMap activeProfile(const QVariantMap &settings) {
+  const auto provider = settings.value("provider").toString();
+  const auto model = settings.value("model").toString();
+  if (provider.isEmpty() || model.isEmpty())
+    return {};
+  return {{"provider", provider}, {"model", model}};
+}
+
+QVariantList availableProfiles(const QVariantMap &settings) {
+  if (settings.contains("profiles"))
+    return settings.value("profiles").toList();
+  const auto profile = activeProfile(settings);
+  return profile.isEmpty() ? QVariantList{} : QVariantList{profile};
+}
+
+bool updateProfile(const QString &provider, const QString &model, bool allowNew) {
+  const auto directory = historyDirectory();
+  const auto path = directory + "/profile.dat";
+  QLockFile lock(path + ".lock");
+  QVariantMap settings;
+  if (!ensureHistoryDirectory(directory) || !lock.tryLock(1000) ||
+      !readMap(path, settings))
+    return false;
+
+  auto profiles = availableProfiles(settings);
+  if (!provider.isEmpty() && !model.isEmpty()) {
+    const QVariantMap selected{{"provider", provider}, {"model", model}};
+    if (!profiles.contains(selected)) {
+      if (!allowNew)
+        return false;
+      profiles.append(selected);
+    }
+  } else if (allowNew || !provider.isEmpty() || !model.isEmpty()) {
+    return false;
+  }
+  return writeMap(path, {{"provider", provider}, {"model", model},
+                         {"profiles", profiles}});
+}
+} // namespace
+
 QVariantMap Backend::queryProfile() {
-  QVariantMap profile;
-  if (!readMap(historyDirectory() + "/profile.dat", profile)) {
+  QVariantMap settings;
+  if (!readMap(historyDirectory() + "/profile.dat", settings)) {
     setQueryHistoryError(tr("Could not read the chat profile."));
     return {};
   }
   setQueryHistoryError({});
-  return profile;
+  return activeProfile(settings);
+}
+
+QVariantList Backend::queryProfiles() {
+  QVariantMap settings;
+  if (!readMap(historyDirectory() + "/profile.dat", settings)) {
+    setQueryHistoryError(tr("Could not read the chat profile."));
+    return {};
+  }
+  setQueryHistoryError({});
+  return availableProfiles(settings);
+}
+
+bool Backend::selectQueryProfile(const QString &provider, const QString &model) {
+  const bool saved = updateProfile(provider, model, false);
+  setQueryHistoryError(saved ? QString{} : tr("Could not save the chat profile."));
+  return saved;
 }
 
 bool Backend::saveQueryProfile(const QString &provider, const QString &model) {
-  const auto directory = historyDirectory();
-  if (!ensureHistoryDirectory(directory) ||
-      !writeMap(directory + "/profile.dat", {{"provider", provider}, {"model", model}})) {
-    setQueryHistoryError(tr("Could not save the chat profile."));
-    return false;
-  }
-  setQueryHistoryError({});
-  return true;
+  const bool saved = updateProfile(provider.trimmed(), model.trimmed(), true);
+  setQueryHistoryError(saved ? QString{} : tr("Could not save the chat profile."));
+  return saved;
 }

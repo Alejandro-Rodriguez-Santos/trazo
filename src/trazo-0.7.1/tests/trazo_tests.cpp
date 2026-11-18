@@ -190,6 +190,119 @@ private slots:
         QCOMPARE(read(path), invalid);
     }
 
+    void floatingQueryChatControls() {
+        QTemporaryDir tmp;
+        QVERIFY(tmp.isValid());
+        const ScopedStateDir state(tmp.path());
+        Theme theme(tmp.path());
+        Translator translator(tmp.filePath("language"));
+        FilePicker picker;
+        Backend backend;
+        QQmlApplicationEngine engine;
+        engine.addImageProvider("pdfpreview", new PdfPreviewProvider(&backend));
+        engine.rootContext()->setContextProperty("backend", &backend);
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.rootContext()->setContextProperty("translator", &translator);
+        engine.rootContext()->setContextProperty("picker", &picker);
+        engine.load(QUrl("qrc:/Main.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window);
+        window->resize(1000, 820);
+        auto *const content = window->contentItem();
+        auto *chat = window->findChild<QObject *>("floatingQueryChat");
+        QVERIFY(chat);
+        QVERIFY(QMetaObject::invokeMethod(chat, "open"));
+        QTRY_VERIFY(chat->property("opened").toBool());
+
+        const auto click = [&](const QString &name) {
+            QTest::qWait(30);
+            auto *item = visualChild(content, name);
+            if (!item || !item->isVisible() || !item->isEnabled() ||
+                item->width() <= 0 || item->height() <= 0)
+                return false;
+            QTest::mouseClick(window, Qt::LeftButton, {},
+                              item->mapToScene(item->boundingRect().center()).toPoint());
+            return true;
+        };
+        const auto addProfile = [&](const QString &provider, const QString &model) {
+            QTRY_COMPARE(chat->property("panel").toString(), "setup");
+            QVERIFY(click("addQueryProvider"));
+            QTRY_COMPARE(chat->property("panel").toString(), "profile");
+            QVERIFY(visualChild(content, "queryProviderName")->setProperty("text", provider));
+            QVERIFY(visualChild(content, "queryProviderModel")->setProperty("text", model));
+            QVERIFY(click("saveQueryProvider"));
+            QTRY_COMPARE(chat->property("panel").toString(), "");
+            QCOMPARE(backend.queryProfile().value("model").toString(), model);
+        };
+        auto *menu = chat->findChild<QObject *>("queryModelMenu");
+        QVERIFY(menu);
+        QVERIFY(click("queryModelSelector"));
+        QVERIFY(!menu->property("visible").toBool());
+        addProfile("Proveedora A", "Modelo A");
+        if (QTest::currentTestFailed())
+            return;
+
+        QVERIFY(click("queryModelSelector"));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QVERIFY(click("queryProviderSetup"));
+        addProfile("Proveedora B", "Modelo B");
+        if (QTest::currentTestFailed())
+            return;
+        QVERIFY(click("queryModelSelector"));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QVERIFY(click("queryModelOption0"));
+        QCOMPARE(backend.queryProfile().value("model").toString(), "Modelo A");
+        Backend reopened;
+        QCOMPARE(reopened.queryProfile().value("provider").toString(), "Proveedora A");
+        QCOMPARE(reopened.queryProfiles().size(), 2);
+        QVERIFY(click("queryModelSelector"));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QVERIFY(click("queryLocalModel"));
+        QVERIFY(reopened.queryProfile().isEmpty());
+        QCOMPARE(reopened.queryProfiles().size(), 2);
+
+        auto *handle = visualChild(content, "queryResizeHandle");
+        QVERIFY(handle);
+        const auto start = handle->mapToScene(handle->boundingRect().center()).toPoint();
+        const auto oldWidth = chat->property("width").toDouble();
+        const auto oldHeight = chat->property("height").toDouble();
+        QTest::mousePress(window, Qt::LeftButton, {}, start);
+        QTest::mouseMove(window, start - QPoint(35, 30));
+        QTest::mouseMove(window, start - QPoint(90, 70));
+        QTest::mouseRelease(window, Qt::LeftButton, {}, start - QPoint(90, 70));
+        QTRY_VERIFY(chat->property("width").toDouble() > oldWidth);
+        QTRY_VERIFY(chat->property("height").toDouble() > oldHeight);
+
+        auto *question = visualChild(content, "queryQuestion");
+        auto *conversation = chat->findChild<QObject *>("queryConversation");
+        QVERIFY(question);
+        QVERIFY(conversation);
+        QVERIFY(question->setProperty("text", "Primera pregunta"));
+        QVERIFY(click("sendQueryQuestion"));
+        QTRY_COMPARE(conversation->property("count").toInt(), 2);
+        const auto firstChat = chat->property("activeChatId").toString();
+        QVERIFY(!firstChat.isEmpty());
+        QVERIFY(click("newQueryChat"));
+        QTRY_COMPARE(conversation->property("count").toInt(), 0);
+        QVERIFY(chat->property("activeChatId").toString() != firstChat);
+        QVERIFY(click("openQueryHistory"));
+        QTRY_COMPARE(chat->property("panel").toString(), "history");
+        const auto *list = visualChild(content, "queryHistoryList");
+        QVERIFY(list);
+        QTRY_COMPARE(list->property("count").toInt(), 2);
+        for (const auto &name : {"queryHistoryEntry0", "queryHistoryEntry1"}) {
+            const auto *entry = visualChild(content, name);
+            QVERIFY(entry);
+            if (entry->property("text").toString() == "Primera pregunta") {
+                QVERIFY(click(name));
+                break;
+            }
+        }
+        QTRY_COMPARE(chat->property("activeChatId").toString(), firstChat);
+        QCOMPARE(conversation->property("count").toInt(), 2);
+    }
+
     void floatingPdfQuery() {
         QTemporaryDir tmp;
         QVERIFY(tmp.isValid());
@@ -391,12 +504,19 @@ private slots:
         QTRY_VERIFY(isOpen(chat));
         QCOMPARE(chat->property("contextKind").toString(), QString("region"));
         QCOMPARE(chat->property("contextPage").toInt(), 0);
-        auto *thumbnail = visualChild(content, "queryContextImage");
-        QVERIFY(thumbnail);
-        QTRY_COMPARE(thumbnail->property("status").toInt(), 1); // Image.Ready
+        const auto thumbnailStatus = [&] {
+            const int index = chat->property("attachments").toList().size() - 1;
+            const auto name = QString("queryAttachment%1").arg(index);
+            auto *card = visualChild(content, name);
+            auto *thumbnail = card ? visualChild(card, "queryContextImage") : nullptr;
+            return thumbnail && thumbnail->isVisible() ? thumbnail->property("status").toInt() : -1;
+        };
+        QTRY_COMPARE(thumbnailStatus(), 1); // Image.Ready
         const auto crop = [&] {
-            const auto uri = chat->property("contextImage").toUrl().toString();
-            return QImage::fromData(QByteArray::fromBase64(uri.section(',', 1).toLatin1()));
+            const auto uri = chat->property("contextImage").toUrl();
+            if (uri.isLocalFile())
+                return QImage(uri.toLocalFile());
+            return QImage::fromData(QByteArray::fromBase64(uri.toString().section(',', 1).toLatin1()));
         };
         const auto image = crop();
         QVERIFY(!image.isNull());
@@ -442,6 +562,7 @@ private slots:
         QTRY_VERIFY(isOpen(chat));
         QCOMPARE(chat->property("contextPage").toInt(), 1);
         QCOMPARE(chat->property("contextKind").toString(), QString("page"));
+        QTRY_COMPARE(thumbnailStatus(), 1);
         const auto entirePage = crop();
         QVERIFY(!entirePage.isNull());
         QVERIFY(qMax(entirePage.width(), entirePage.height()) <= 1200);
@@ -449,7 +570,11 @@ private slots:
         QVERIFY(qAbs(qreal(entirePage.width()) / entirePage.height()
                      - secondSize.width() / secondSize.height()) < .01);
 
-        QVERIFY(question->setProperty("text", "Borrador entre páginas"));
+        const QString draft = "Borrador entre cartas";
+        QTRY_VERIFY(question->hasActiveFocus());
+        for (const auto character : draft)
+            QTest::keyClick(window, character.toLatin1());
+        QCOMPARE(question->property("text").toString(), draft);
         const auto beforeAdd = chat->property("attachments").toList();
         const auto startAdd = [&] {
             QVERIFY(click("queryAddArea"));
@@ -462,7 +587,7 @@ private slots:
         QTest::keyClick(window, Qt::Key_Escape);
         QTRY_VERIFY(isOpen(chat));
         QCOMPARE(chat->property("attachments").toList(), beforeAdd);
-        QCOMPARE(question->property("text").toString(), QString("Borrador entre páginas"));
+        QCOMPARE(question->property("text").toString(), draft);
 
         startAdd();
         QVERIFY(QMetaObject::invokeMethod(window, "goPage", Q_ARG(QVariant, 0)));
@@ -470,7 +595,7 @@ private slots:
         QTRY_COMPARE(backend.page(), 0);
         select({point({.15, .2}), point({.3, .3})});
         QTRY_VERIFY(isOpen(chat));
-        QCOMPARE(question->property("text").toString(), QString("Borrador entre páginas"));
+        QCOMPARE(question->property("text").toString(), draft);
         const auto afterAdd = chat->property("attachments").toList();
         QCOMPARE(afterAdd.size(), beforeAdd.size() + 1);
         const auto lastAttachment = afterAdd.last().toMap();
@@ -478,6 +603,9 @@ private slots:
         QCOMPARE(lastAttachment.value("kind").toString(), QString("region"));
         QCOMPARE(lastAttachment.value("documentPath").toString(), path);
         const auto lastCrop = crop();
+        QVERIFY(!lastCrop.isNull());
+        const auto firstChatId = chat->property("activeChatId").toString();
+        QVERIFY(!firstChatId.isEmpty());
 
         const auto secondPath = tmp.filePath("other.pdf");
         fixture(secondPath);
@@ -485,6 +613,36 @@ private slots:
         QVERIFY(isOpen(chat));
         QCOMPARE(chat->property("contextPage").toInt(), 0);
         QCOMPARE(chat->property("attachments").toList(), afterAdd);
+        QCOMPARE(crop(), lastCrop);
+        QVERIFY(click("newQueryChat"));
+        const auto secondChatId = chat->property("activeChatId").toString();
+        QVERIFY(!secondChatId.isEmpty());
+        QVERIFY(secondChatId != firstChatId);
+        QCOMPARE(conversation->property("count").toInt(), 0);
+        QVERIFY(chat->property("attachments").toList().isEmpty());
+        QVERIFY(question->property("text").toString().isEmpty());
+
+        QVERIFY(click("openQueryHistory"));
+        const auto chats = backend.queryHistory().value("chats").toList();
+        QCOMPARE(chats.size(), 2);
+        const int firstChatIndex = chats.first().toMap().value("id").toString() == firstChatId ? 0 : 1;
+        const auto historyEntry = QString("queryHistoryEntry%1").arg(firstChatIndex);
+        QTRY_VERIFY(visualChild(content, historyEntry));
+        QVERIFY(click(historyEntry));
+        QTRY_COMPARE(chat->property("activeChatId").toString(), firstChatId);
+        QCOMPARE(conversation->property("count").toInt(), 6);
+        QCOMPARE(question->property("text").toString(), draft);
+        QCOMPARE(chat->property("attachments").toList().size(), afterAdd.size());
+        QVERIFY(chat->property("contextImage").toUrl().isLocalFile());
+        QCOMPARE(crop(), lastCrop);
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(isClosed(chat));
+
+        QVERIFY(click("queryButton"));
+        QTRY_VERIFY(isOpen(menu));
+        QVERIFY(click("queryReopenChoice"));
+        QTRY_VERIFY(isOpen(chat));
+        QCOMPARE(chat->property("activeChatId").toString(), firstChatId);
         QCOMPARE(crop(), lastCrop);
         QTest::keyClick(window, Qt::Key_Escape);
         QTRY_VERIFY(isClosed(chat));

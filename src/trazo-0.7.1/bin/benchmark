@@ -17,7 +17,7 @@ fi
 read -r -a qt_cflags <<< "$(pkg-config --cflags Qt6Quick Qt6Concurrent)"
 read -r -a qt_libs <<< "$(pkg-config --libs Qt6Quick Qt6Concurrent)"
 "${CXX:-g++}" -O2 -std=c++17 "${qt_cflags[@]}" -I"$ROOT/src" \
-    "$ROOT/tests/benchmark.cpp" "$ROOT/build"/{backend,editorfeatures,readerfeatures,figuregeometry,moc_backend}.o \
+    "$ROOT/tests/benchmark.cpp" "$ROOT/build"/{backend,editorfeatures,readerfeatures,queryhistory,figuregeometry,moc_backend}.o \
     "${flags[@]}" "${qt_libs[@]}" -o "$ROOT/build/trazo_benchmark"
 state="$(mktemp -d "${TMPDIR:-/tmp}/trazo-benchmark.XXXXXX")"
 trap 'rm -rf -- "$state"' EXIT

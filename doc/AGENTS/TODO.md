@@ -26,4 +26,4 @@
 
 ## Ampliación del asistente
 
-- [ ] Validar la captura rectangular y la página completa, adjuntar varias áreas, redimensionar el panel, elegir el modelo, mostrar sugerencias en español y recuperar conversaciones anteriores.
+- [x] Validar la captura rectangular y la página completa, adjuntar varias áreas, redimensionar el panel, elegir el modelo, mostrar sugerencias en español y recuperar conversaciones anteriores.

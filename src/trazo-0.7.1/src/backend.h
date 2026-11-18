@@ -140,12 +140,15 @@ public:
   Q_INVOKABLE QVariantMap queryHistory();
   Q_INVOKABLE QString newQueryChat();
   Q_INVOKABLE bool activateQueryChat(const QString &id);
+  Q_INVOKABLE bool saveQueryPrompt(const QString &id, const QString &prompt);
   Q_INVOKABLE bool saveQueryDraft(const QString &id, const QString &prompt,
                                  const QVariantList &attachments);
   Q_INVOKABLE bool appendQueryTurn(const QString &id, const QString &question,
                                   const QString &response,
                                   const QVariantList &attachedSelections);
   Q_INVOKABLE QVariantMap queryProfile();
+  Q_INVOKABLE QVariantList queryProfiles();
+  Q_INVOKABLE bool selectQueryProfile(const QString &provider, const QString &model);
   Q_INVOKABLE bool saveQueryProfile(const QString &provider, const QString &model);
   QString queryHistoryError() const { return m_queryHistoryError; }
   QString path() const { return m_path; }

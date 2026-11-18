@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Trazo
+Name[es]=Trazo
+Comment=Handwriting and text directly in your PDF
+Comment[es]=Escritura a mano y texto directamente en el PDF
+Exec=trazo open %f
+Icon=trazo
+Terminal=false
+Categories=Office;Viewer;
+MimeType=application/pdf;
+StartupNotify=true

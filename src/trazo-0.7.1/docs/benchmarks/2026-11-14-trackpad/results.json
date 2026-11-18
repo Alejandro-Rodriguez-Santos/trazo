@@ -1,0 +1,47 @@
+{
+  "date": "2026-11-14",
+  "device": "ELAN06D8:00 04F3:3195 Touchpad",
+  "platform": "Wayland / Hyprland",
+  "qt": "6.12.0",
+  "validation": {
+    "releasePassed": 27,
+    "addressSanitizerPassed": 27,
+    "leakDetection": true,
+    "nativeFramePacketTest": true
+  },
+  "scrollGain": {
+    "previousApplication": 1,
+    "newApplication": 3,
+    "previousHyprlandFactor": 0.1,
+    "newTrazoHyprlandFactor": 0.2,
+    "effectiveRatio": 6,
+    "finalLocalOverrideManuallyRechecked": false
+  },
+  "manualFeedback": {
+    "before": "Retraso en pellizco y desplazamiento con dos dedos muy deficiente",
+    "afterFrameFix": "Más suave; falta distancia",
+    "afterApplicationGain3": "Avanza mejor; el usuario pide más",
+    "furtherGain": "Regla de Hyprland para Trazo de 0.1 a 0.2",
+    "recognition": "El usuario también observa ocasional movimiento del cursor en otras aplicaciones; no se ha atribuido de forma concluyente al controlador"
+  },
+  "sourcesSha256": {
+    "src/trackpadinput.cpp": "87f716dca9585ca6dd8f65788819cae0e2d20c9f7520041e68448a6678437ef8",
+    "src/trackpadinput.h": "5f532e95207d70f11d8940399f1f9716c54a883decb7ddba43160d970ec89a53",
+    "src/Main.qml": "bc721edb1459f30d74e651a519a1c0b9fdc2033b663f1dce8d4985001c0133b8",
+    "src/ReferenceSurface.qml": "5c52f7e7ddf714d7796a4af267a8c002842bdb480dc9d1647b3f3fa2b7775f09"
+  },
+  "recordings": {
+    "physical-before.jsonl.gz": {
+      "applicationGain": 1,
+      "hyprlandFactor": 0.1
+    },
+    "physical-after.jsonl.gz": {
+      "applicationGain": 1,
+      "hyprlandFactor": 0.1
+    },
+    "physical-final.jsonl.gz": {
+      "applicationGain": 3,
+      "hyprlandFactor": 0.1
+    }
+  }
+}

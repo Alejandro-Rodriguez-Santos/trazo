@@ -1,0 +1,34 @@
+********* Start testing of Tests *********
+Config: Using QtTest library 6.12.0, Qt 6.12.0 (x86_64-little_endian-lp64 shared (dynamic) release build; by GCC 16.2.1 20260810), omarchy 4.5.0
+PASS   : Tests::initTestCase()
+PASS   : Tests::roundTrip()
+PASS   : Tests::repeatedSaves()
+PASS   : Tests::editEraseUndoAndBranch()
+QWARN  : Tests::safeSaving() Could not save: No such file or directory
+QWARN  : Tests::safeSaving() The file changed outside Trazo. Use Save as to keep both versions.
+QWARN  : Tests::safeSaving() Cannot open this PDF.
+PASS   : Tests::safeSaving()
+PASS   : Tests::rotatedPdf()
+PASS   : Tests::preservedAnnotations()
+PASS   : Tests::longDocumentRegions()
+PASS   : Tests::selectionUnderlineRoundTrip()
+PASS   : Tests::inlineNotesAndTemplates()
+PASS   : Tests::searchableHighlightModesAndEraserGesture()
+PASS   : Tests::vectorFiguresAndWhiteout()
+PASS   : Tests::readerStructureAndPersistence()
+PASS   : Tests::instanceReuse()
+PASS   : Tests::todoBackendFeatures()
+PASS   : Tests::annotationGroupsRetainAppearances()
+PASS   : Tests::readerResumeAndCommandHistory()
+PASS   : Tests::todoQmlPreview()
+PASS   : Tests::rasterBandsAndScrollRegions(images-and-transparency)
+PASS   : Tests::rasterBandsAndScrollRegions(shading-fallback)
+PASS   : Tests::rasterBandsAndScrollRegions(rotated-image-fallback)
+PASS   : Tests::rasterBandsAndScrollRegions(quarter-turn-image)
+PASS   : Tests::rasterBandsAndScrollRegions(inverse-quarter-turn-image)
+PASS   : Tests::trackpadFramePackets()
+PASS   : Tests::concurrentRasterEdits()
+PASS   : Tests::realQmlInteraction()
+PASS   : Tests::cleanupTestCase()
+Totals: 27 passed, 0 failed, 0 skipped, 0 blacklisted, 11067ms
+********* Finished testing of Tests *********

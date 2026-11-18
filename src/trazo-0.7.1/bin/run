@@ -1,0 +1,7 @@
+#!/bin/sh
+set -eu
+ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
+if [ "${TRAZO_MUPDF:-}" != system ] && [ -d "$ROOT/runtime/lib" ]; then
+    export LD_LIBRARY_PATH="$ROOT/runtime/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+fi
+exec "$ROOT/build/trazo" "$@"

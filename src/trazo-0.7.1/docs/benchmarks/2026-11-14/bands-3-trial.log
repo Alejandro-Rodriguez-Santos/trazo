@@ -1,0 +1,14 @@
+Open: 22.1 ms, 60 pages
+Open through first frame: 95.5 ms
+Fit raster (59 pages): median 75.4 ms, p95 346.0 ms
+Zoomed raster (12 regions): median 68.6 ms
+Search 1: 122.4 ms, 34 results
+Search 2: 13.0 ms, 34 results
+Annotation query during raster (8 requests): median 0.0 ms, worst 0.0 ms
+Eraser (120 strokes + 30 misses): median 0.21 ms, p95 0.50 ms
+Eraser final frame: 1.2 ms, 0 annotations remain
+Peak RSS: 757872 KiB
+warning: found duplicate fz_icc_link in the store
+warning: found duplicate fz_icc_link in the store
+warning: Repairing missing parent (P) in parent tree nodes
+warning: ... repeated 3 times...

@@ -1,0 +1,84 @@
+{
+  "date": "2026-11-14",
+  "baselineCommit": "677b580",
+  "pdf": {
+    "bytes": 21097401,
+    "sha256": "cab22d094e7d1fa264df2d7f22aaf9b79544abe52d27feb04e57503a81eeafc5"
+  },
+  "runs": {
+    "baseline": [
+      {
+        "firstFrameMs": 137.9,
+        "newPageMedianMs": 174.1,
+        "newPageP95Ms": 316.8,
+        "zoomMedianMs": 70.6,
+        "peakRssKiB": 671944.0
+      },
+      {
+        "firstFrameMs": 139.3,
+        "newPageMedianMs": 174.1,
+        "newPageP95Ms": 319.1,
+        "zoomMedianMs": 70.5,
+        "peakRssKiB": 671428.0
+      },
+      {
+        "firstFrameMs": 136.4,
+        "newPageMedianMs": 176.5,
+        "newPageP95Ms": 323.0,
+        "zoomMedianMs": 71.1,
+        "peakRssKiB": 671248.0
+      }
+    ],
+    "candidate": [
+      {
+        "firstFrameMs": 92.5,
+        "newPageMedianMs": 63.7,
+        "newPageP95Ms": 342.5,
+        "zoomMedianMs": 68.4,
+        "peakRssKiB": 772880.0
+      },
+      {
+        "firstFrameMs": 93.2,
+        "newPageMedianMs": 63.4,
+        "newPageP95Ms": 344.5,
+        "zoomMedianMs": 69.6,
+        "peakRssKiB": 774488.0
+      },
+      {
+        "firstFrameMs": 94.2,
+        "newPageMedianMs": 63.0,
+        "newPageP95Ms": 342.1,
+        "zoomMedianMs": 71.3,
+        "peakRssKiB": 767576.0
+      }
+    ]
+  },
+  "medianOfRuns": {
+    "baseline": {
+      "firstFrameMs": 137.9,
+      "newPageMedianMs": 174.1,
+      "newPageP95Ms": 319.1,
+      "zoomMedianMs": 70.6,
+      "peakRssKiB": 671428.0
+    },
+    "candidate": {
+      "firstFrameMs": 93.2,
+      "newPageMedianMs": 63.4,
+      "newPageP95Ms": 342.5,
+      "zoomMedianMs": 69.6,
+      "peakRssKiB": 772880.0
+    }
+  },
+  "candidateSourcesSha256": {
+    "src/backend.cpp": "8d2e9407375857e2219142c12128374cb41890d996053205672aa3ec2ad4dcc5",
+    "src/backend.h": "4a5fa138ed6a37ad1e170494ee1b14f229fdda2b9083523c7060a69ecc779472"
+  },
+  "validation": {
+    "testsPassed": 26,
+    "testsFailed": 0,
+    "addressSanitizer": true,
+    "leakDetection": true,
+    "qtQuickBackend": "software",
+    "inputMethod": "compose"
+  }
+}

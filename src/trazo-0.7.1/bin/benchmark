@@ -1,0 +1,25 @@
+#!/bin/bash
+set -euo pipefail
+ROOT="$(cd -- "$(dirname -- "$0")/.." && pwd)"
+if [ "$#" -ne 1 ]; then
+    printf 'Uso: bin/benchmark documento.pdf\n' >&2
+    exit 2
+fi
+"$ROOT/bin/build" >&2
+flags=()
+if [ "${TRAZO_MUPDF:-}" != system ] && [ -f "$ROOT/runtime/include/mupdf/fitz.h" ]; then
+    flags=(-I"$ROOT/runtime/include" -L"$ROOT/runtime/lib" -Wl,-rpath-link,"$ROOT/runtime/lib" -lmupdf)
+    export LD_LIBRARY_PATH="$ROOT/runtime/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+else
+    read -r -a flags <<< "$(pkg-config --cflags --libs mupdf)"
+fi
+# pkg-config emits one compiler or linker flag per shell word.
+read -r -a qt_cflags <<< "$(pkg-config --cflags Qt6Quick Qt6Concurrent)"
+read -r -a qt_libs <<< "$(pkg-config --libs Qt6Quick Qt6Concurrent)"
+"${CXX:-g++}" -O2 -std=c++17 "${qt_cflags[@]}" -I"$ROOT/src" \
+    "$ROOT/tests/benchmark.cpp" "$ROOT/build"/{backend,editorfeatures,readerfeatures,figuregeometry,moc_backend}.o \
+    "${flags[@]}" "${qt_libs[@]}" -o "$ROOT/build/trazo_benchmark"
+state="$(mktemp -d "${TMPDIR:-/tmp}/trazo-benchmark.XXXXXX")"
+trap 'rm -rf -- "$state"' EXIT
+QT_QPA_PLATFORM=offscreen QT_QPA_PLATFORMTHEME=generic TRAZO_STATE_DIR="$state" \
+    "$ROOT/build/trazo_benchmark" "$1"

@@ -1,0 +1,11 @@
+#!/bin/sh
+set -eu
+ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
+mkdir -p "$ROOT/build/tests"
+cd "$ROOT/build/tests"
+qmake6 "$ROOT/tests/trazo_tests.pro"
+make -j4
+if [ "${TRAZO_MUPDF:-}" != system ] && [ -d "$ROOT/runtime/lib" ]; then
+    export LD_LIBRARY_PATH="$ROOT/runtime/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+fi
+QT_QPA_PLATFORM=offscreen QT_QPA_PLATFORMTHEME=generic QT_IM_MODULE=compose QT_QUICK_BACKEND=software QT_FORCE_STDERR_LOGGING=1 ./trazo_tests "$@"

@@ -1,0 +1,12 @@
+Open: 24.4 ms, 60 pages
+Open through first frame: 139.3 ms
+Fit raster (59 pages): median 174.1 ms, p95 319.1 ms
+Zoomed raster (12 regions): median 70.5 ms
+Search 1: 118.4 ms, 34 results
+Search 2: 13.1 ms, 34 results
+Annotation query during raster (8 requests): median 0.0 ms, worst 0.0 ms
+Eraser (120 strokes + 30 misses): median 0.23 ms, p95 0.53 ms
+Eraser final frame: 0.6 ms, 0 annotations remain
+Peak RSS: 671428 KiB
+warning: Repairing missing parent (P) in parent tree nodes
+warning: ... repeated 3 times...

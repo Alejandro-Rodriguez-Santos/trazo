@@ -1,6 +1,6 @@
 pkgname=trazo
 pkgver=0.7.1
-pkgrel=4
+pkgrel=5
 pkgdesc='Handwriting and text annotations saved directly in PDF files'
 arch=('x86_64' 'aarch64')
 license=('AGPL-3.0-or-later')
@@ -13,7 +13,7 @@ optdepends=('xdg-desktop-portal-gtk: file chooser for GTK and standalone window 
             'texlive-bin: forward and inverse LaTeX search')
 options=('!debug')
 source=("trazo-${pkgver}.tar.gz")
-sha256sums=('513aab6c14b50db3acc336dce9f31d6dddaa043397190e68f6e7cb465a0a13e7')
+sha256sums=('6b27e6fd644d3f09ae4b715e7e4a066fa5c6c5ffa2159a76f139e90d85c8fdc0')
 
 build() {
     cd "${srcdir}/trazo-${pkgver}"

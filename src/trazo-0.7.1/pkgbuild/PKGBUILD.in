@@ -1,6 +1,6 @@
 pkgname=trazo
 pkgver=@VERSION@
-pkgrel=4
+pkgrel=5
 pkgdesc='Handwriting and text annotations saved directly in PDF files'
 arch=('x86_64' 'aarch64')
 license=('AGPL-3.0-or-later')

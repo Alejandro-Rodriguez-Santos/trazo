@@ -25,7 +25,7 @@ bibliotecas de otro equipo.
 
 El instalador comprueba los archivos con SHA-256. `makepkg` instala las
 dependencias necesarias, compila, ejecuta las pruebas y pide los permisos de
-pacman para instalar el paquete. El resultado `trazo-0.7.1-4-<arquitectura>.pkg.tar.zst`
+pacman para instalar el paquete. El resultado `trazo-0.7.1-5-<arquitectura>.pkg.tar.zst`
 queda en esta carpeta. Trazo aparece en el lanzador y entre las aplicaciones
 para abrir PDF. No se cambia el lector predeterminado.
 

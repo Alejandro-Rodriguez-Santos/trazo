@@ -9,6 +9,8 @@
 
 - [x] Verificar indicador de comentario, Markdown y controles de resaltado. El paquete 0.7.1-4 pasó las 36 pruebas en compilación limpia. [Comentarios](../SeguimientoAgente/2026-11-18-comentarios-resaltados.md) y [menú e iconos](../SeguimientoAgente/2026-11-18-menu-seleccion.md).
 
+- [x] Colocar el indicador fuera del resaltado y abrir la vista previa al pasar sobre texto o nota adhesiva. Las 36 pruebas de la compilación limpia de 0.7.1-5 pasaron. [Seguimiento](../SeguimientoAgente/2026-11-18-comentarios-resaltados.md)
+
 ## Pendiente de diseño e implementación futura
 
 - [ ] Consultar a una IA sobre una selección. Propuesta para una primera versión:

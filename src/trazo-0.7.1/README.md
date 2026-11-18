@@ -40,7 +40,7 @@ activado, pues ese ajuste limita el dibujo con ratón, no la selección.
   (`h` + `a`–`z`). El rotulador a mano sigue el trazo libre. `gh` muestra los
   fragmentos de texto y el tipo de cada resaltado.
 - **Menú de selección.** En modo Cursor, selecciona palabras del PDF y pulsa el botón derecho sobre ellas. Pasa el puntero sobre el tipo de resaltado para elegir PDF o Sioyek, o sobre el círculo de color de la misma fila para cambiar de tinta. Un clic sobre el tipo aplica el último ajuste.
-- **Comentarios de resaltado.** La opción Comentario asocia una nota al texto resaltado en el PDF. Un pequeño indicador dentro del resaltado señala los comentarios escritos. Puedes leerlos con el formato Markdown básico de las notas adhesivas y abrirlos con doble clic para editarlos.
+- **Comentarios de resaltado.** La opción Comentario asocia una nota al texto resaltado en el PDF. Un pequeño indicador junto al resaltado señala los comentarios escritos. Al pasar el puntero sobre cualquier línea resaltada o sobre el icono, puedes leerlos con el formato Markdown básico de las notas adhesivas y abrirlos con doble clic para editarlos.
 - **Goma:** el desplegable permite elegir entre borrar anotaciones y pintar blanco.
   La goma blanca cubre contenido existente, conservando la posibilidad de deshacerlo;
   el contenido cubierto sigue presente debajo de la tinta.

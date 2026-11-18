@@ -454,26 +454,21 @@ private slots:
         const auto markers = [&] { return backend.stickyNotes(0, true); };
         const auto markerRect = [&] { return markers().value(0).toMap().value("rect").toRectF(); };
         const auto markerFits = [&] {
-            const auto marker = markerRect();
-            const auto size = backend.pageSizeAt(0);
-            return !marker.isEmpty() && marker.width() * size.width() <= 6.01 &&
-                   marker.height() * size.height() <= 6.01 &&
-                   backend.annotationAt(0, marker.topLeft(), true).value("id") == id &&
-                   backend.annotationAt(0, marker.topRight(), true).value("id") == id &&
-                   backend.annotationAt(0, marker.bottomLeft(), true).value("id") == id &&
-                   backend.annotationAt(0, marker.bottomRight(), true).value("id") == id;
+            const auto lines = markers().first().toMap().value("lines").toList();
+            return lines.size() >= 2 && markerRect().contains(lines.last().toRectF());
+
         };
         QVERIFY(!id.isEmpty());
         QCOMPARE(highlight().value("comment").toString(), initial);
         QCOMPARE(highlight().value("text").toString(), source);
         QCOMPARE(markers().size(), 1);
         QCOMPARE(markers().first().toMap().value("text").toString(), initial);
-        QVERIFY(rect.contains(markerRect()));
+        QVERIFY(markerRect().intersects(rect));
         QVERIFY(markerFits());
         backend.rotatePage(90);
         QVERIFY(markerFits());
         backend.undo();
-        QVERIFY(rect.contains(markerRect()));
+        QVERIFY(markerRect().intersects(rect));
         backend.undo();
         QVERIFY(backend.highlightList().isEmpty());
         QVERIFY(markers().isEmpty());
@@ -1407,7 +1402,7 @@ private slots:
         QTRY_VERIFY(!dialog->property("visible").toBool());
         const auto marker = [&] { return visualChild(canvas, "highlightCommentMarker"); };
         QTRY_VERIFY(marker());
-        QVERIFY(marker()->width() > 0 && marker()->width() <= 9);
+        QVERIFY(marker()->width() == 13);
         const auto originalZoom = window->property("zoom").toReal();
         const auto originalSize = canvas->property("pagePixels").toSizeF();
         window->setProperty("zoom", originalZoom * 1.6);
@@ -1416,22 +1411,18 @@ private slots:
         const auto offset = canvas->property("viewOffset").toPointF();
         const auto topLeft = marker()->mapToItem(canvas, QPointF()) + offset;
         const auto bottomRight = topLeft + QPointF(marker()->width(), marker()->height());
-        QVERIFY(marker()->width() > 0 && marker()->width() <= 9);
-        QVERIFY(rect.contains(QRectF(QPointF(topLeft.x() / zoomedSize.width(),
+        QVERIFY(marker()->width() == 13);
+        QVERIFY(!rect.intersects(QRectF(QPointF(topLeft.x() / zoomedSize.width(),
                                              topLeft.y() / zoomedSize.height()),
                                      QPointF(bottomRight.x() / zoomedSize.width(),
                                              bottomRight.y() / zoomedSize.height()))));
         window->setProperty("zoom", originalZoom);
         QTRY_COMPARE(canvas->property("pagePixels").toSizeF(), originalSize);
-        const auto markerCenter = [&] {
-            auto *item = marker();
-            return item->mapToScene({item->width() / 2, item->height() / 2}).toPoint();
-        };
         backend.undo();
         QTRY_VERIFY(!marker());
         backend.redo();
         QTRY_VERIFY(marker());
-        QTest::mouseMove(window, markerCenter());
+        QTest::mouseMove(window, hit());
         QTRY_VERIFY(visualChild(window->contentItem(), "stickyHoverText"));
         auto *hoverText = visualChild(window->contentItem(), "stickyHoverText");
         QTRY_VERIFY(hoverText->isVisible());

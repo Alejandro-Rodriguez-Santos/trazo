@@ -735,7 +735,7 @@ ApplicationWindow {
                         page:index
                         paperSize:pageCanvas.pagePixels
                         offset:pageCanvas.viewOffset
-                        suppressed:win.editing||win.tool==="pen"||win.tool==="highlight"||win.tool==="whiteout"||win.tool==="eraser"
+                        suppressed:win.editing
                     }
                     PlacedTextEditor {
                         id:placedEditor

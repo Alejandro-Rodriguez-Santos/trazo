@@ -31,15 +31,46 @@ Item {
             required property var modelData
             readonly property rect bounds:modelData&&modelData.rect?modelData.rect:Qt.rect(0,0,0,0)
             readonly property bool highlight: !!modelData.highlight
-            readonly property real markerSize: Math.min(9, bounds.width*hoverLayer.paperSize.width,
-                                                          bounds.height*hoverLayer.paperSize.height)
+            readonly property real markerSize: 13
+            readonly property real rightEdge:(bounds.x+bounds.width)*hoverLayer.paperSize.width
+            readonly property bool besideRight:rightEdge+3+markerSize<=hoverLayer.paperSize.width
+            readonly property bool besideLeft:bounds.x*hoverLayer.paperSize.width>=markerSize+3
             objectName: highlight ? "highlightCommentMarker" : ""
-            x:bounds.x*hoverLayer.paperSize.width-hoverLayer.offset.x
-                +(highlight?(bounds.width*hoverLayer.paperSize.width-width)/2:0)
-            y:bounds.y*hoverLayer.paperSize.height-hoverLayer.offset.y
-                +(highlight?(bounds.height*hoverLayer.paperSize.height-height)/2:0)
+            x:(highlight && besideRight ? rightEdge+3 :
+               highlight && besideLeft ? bounds.x*hoverLayer.paperSize.width-markerSize-3 :
+               bounds.x*hoverLayer.paperSize.width)-hoverLayer.offset.x
+            y:(highlight && !besideRight && !besideLeft ?
+               (bounds.y*hoverLayer.paperSize.height>=markerSize+3 ?
+                bounds.y*hoverLayer.paperSize.height-markerSize-3 :
+                (bounds.y+bounds.height)*hoverLayer.paperSize.height+3) :
+               bounds.y*hoverLayer.paperSize.height)-hoverLayer.offset.y
             width:highlight?markerSize:Math.max(16,bounds.width*hoverLayer.paperSize.width)
             height:highlight?markerSize:Math.max(16,bounds.height*hoverLayer.paperSize.height)
+            function track(over, source) {
+                if (over) {
+                    hideDelay.stop()
+                    hoverLayer.activeNote=modelData
+                    hoverLayer.anchor=source.mapToItem(hoverLayer,0,source.height)
+                    if (!card.opened) showDelay.restart()
+                } else if (hoverLayer.activeNote && hoverLayer.activeNote.id===modelData.id) {
+                    hideDelay.restart()
+                }
+            }
+            Repeater {
+                model:icon.modelData.lines || []
+                Item {
+                    id:line
+                    required property rect modelData
+                    x:modelData.x*hoverLayer.paperSize.width-hoverLayer.offset.x-icon.x
+                    y:modelData.y*hoverLayer.paperSize.height-hoverLayer.offset.y-icon.y
+                    width:modelData.width*hoverLayer.paperSize.width
+                    height:modelData.height*hoverLayer.paperSize.height
+                    HoverHandler {
+                        enabled:!hoverLayer.suppressed
+                        onHoveredChanged:icon.track(hovered,line)
+                    }
+                }
+            }
             Rectangle {
                 anchors.fill:parent
                 visible:icon.highlight && icon.markerSize>0
@@ -56,14 +87,7 @@ Item {
             }
             HoverHandler {
                 enabled:!hoverLayer.suppressed
-                onHoveredChanged: {
-                    if(hovered) {
-                        hideDelay.stop()
-                        hoverLayer.activeNote=icon.modelData
-                        hoverLayer.anchor=Qt.point(icon.x,icon.y+icon.height)
-                        showDelay.restart()
-                    } else {showDelay.stop();hideDelay.restart()}
-                }
+                onHoveredChanged:icon.track(hovered,icon)
             }
         }
     }

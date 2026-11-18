@@ -11,11 +11,13 @@
 
 - [x] Colocar el indicador fuera del resaltado y abrir la vista previa al pasar sobre texto o nota adhesiva. Las 36 pruebas de la compilación limpia de 0.7.1-5 pasaron. [Seguimiento](../SeguimientoAgente/2026-11-18-comentarios-resaltados.md)
 
-## Pendiente de diseño e implementación futura
+## Consulta sobre el PDF · pendiente de implementación
 
-- [ ] Consultar a una IA sobre una selección. Propuesta para una primera versión:
-  1. Añadir «Preguntar sobre la selección» al menú contextual. Al abrir el panel, tomar una copia del texto de `Backend::selectedText()`, la página y los cuadriláteros seleccionados. Mantener esa referencia aunque el usuario desplace la vista.
-  2. Mostrar el fragmento y un campo para la pregunta, con «Explícamelo» como punto de partida. Para fórmulas cuya extracción pierda fracciones o exponentes, ofrecer una vista previa del recorte de la página usando `previewRegion`. Adjuntar esa imagen solo por elección del usuario y con un proveedor que admita imágenes. Si el PDF es un escaneo sin texto, una futura selección rectangular podría reutilizar el mismo flujo.
-  3. Empezar con un único proveedor configurable tras una interfaz pequeña en C++ con Qt Network. Separar destino local o remoto, modelo y credenciales de los datos del documento. Mostrar el destino y el contenido que se enviará antes de que el usuario pulse Enviar. Enviar únicamente la pregunta, el fragmento y el recorte elegido. Mantener las claves en el almacén de secretos del sistema.
-  4. Mostrar la respuesta en un panel de solo lectura con Markdown básico, referencia a la página y opción de cancelar. La petición debe ser asíncrona y poder fallar o reintentarse sin bloquear la lectura ni modificar el PDF. Tratar el fragmento como material citado y la respuesta como texto para mostrar.
-  5. Validar con un proveedor simulado una frase, un párrafo multilínea y una fórmula. Comprobar la carga útil enviada, la cancelación, un fallo de red y el cambio de documento mientras llega una respuesta. Decisiones pendientes antes de implementar: proveedor inicial y soporte de imágenes.
+- [ ] **Entrada.** Situar un botón flotante «?» sobre el lector. Al pulsarlo aparecen exactamente dos opciones, «Seleccionar región» y «Seleccionar texto». La selección comienza después de elegir el modo.
+- [ ] **Seleccionar región.** Mantener pulsado el botón izquierdo, rodear a mano alzada el párrafo, imagen, gráfico o fórmula y soltar para cerrar el contorno. Transformar el trazo a coordenadas de página, rasterizar el área delimitadora con `previewRegion` y enmascarar el exterior del contorno. Mostrar una miniatura de la imagen resultante. Una futura IA con visión podrá interpretar tanto el contenido visual como el texto que aparezca en él. El OCR local no es un requisito.
+- [ ] **Seleccionar texto.** Reutilizar la interacción del modo Cursor. Al terminar el arrastre, recoger las palabras seleccionadas con `Backend::selectedText()` y conservar la página y los cuadriláteros. Mostrar la cita tal como se consultará. Esc cancela cualquiera de las dos selecciones.
+- [ ] **Chat flotante.** Al completar la selección, abrir una ventana superpuesta al PDF con la cita o miniatura, número de página, conversación, campo de pregunta y acción de enviar. Mantener el fragmento como contexto para las preguntas sucesivas aunque el lector se desplace. La selección es temporal. Los frames quedan fuera del alcance.
+- [ ] **Preguntas sugeridas.** Ofrecer «Explícame esto paso a paso», «¿Por qué es importante?», «¿Con qué otros conceptos se relaciona?» y «Dame un ejemplo». Pulsar una sugerencia rellena la pregunta para revisarla y editarla antes de enviarla.
+- [ ] **Primera validación sin conexión.** Probar ambos recorridos con respuestas simuladas locales, sin cuentas, claves, tráfico de red ni llamadas de pago. Comprobar una frase, un párrafo multilínea, una imagen y una fórmula a distintos niveles de zoom, el recorte exacto, la cancelación y dos preguntas seguidas sobre el mismo fragmento. La elección y conexión de un proveedor quedan para una decisión posterior.
+
+[Seguimiento del diseño](../SeguimientoAgente/2026-11-18-consulta-flotante.md)

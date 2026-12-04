@@ -2,6 +2,32 @@
 
 Trazo is licensed under AGPL-3.0-or-later.
 
+Copyright (C) 2026 Alejandro Rodríguez Santos and contributors for original
+Trazo contributions. Third-party portions retain their own notices and terms.
+See `docs/OPEN_SOURCE.md` for the inventory and unresolved pre-publication checks.
+
+## Sioyek: functional inspiration
+
+Sioyek, by ahrm and contributors, is the documented functional reference for
+keyboard reading, command names, marks, highlight types, portals and references.
+Its repository includes the GNU GPL version 3 license:
+https://github.com/ahrm/sioyek/blob/main/LICENSE
+Documentation: https://sioyek-documentation.readthedocs.io/en/latest/usage.html
+
+This acknowledgement records functional inspiration, not a claim that Trazo is
+a fork, nor a complete source-provenance audit. No directly reused Sioyek files
+are identified in the current local provenance records. Before a public release,
+any copied or adapted portions must be identified with their original notices,
+revision and applicable GPL terms; acknowledgement alone is not a substitute.
+
+## Qt 6
+
+Trazo uses Qt Core, GUI, QML, Quick, Quick Controls, DBus, Concurrent, Network
+and SVG from system packages. Qt offers LGPLv3/GPLv3/commercial options depending
+on the module and version. Check the exact packages and their third-party notices
+before redistributing Qt libraries; this source kit does not bundle them.
+Official licensing documentation: https://doc.qt.io/qt-6/licensing.html
+
 The Arch source installation kit does not redistribute the MuPDF or cmark-gfm
 shared libraries. Its PKGBUILD uses the destination system packages. The runtime
 notices below describe the optional libraries used in this development checkout.
@@ -12,12 +38,14 @@ Copyright Artifex Software, Inc. MuPDF is licensed under AGPL-3.0-or-later.
 The runtime in this delivery is the unmodified Arch/Omarchy `libmupdf 1.28.5-2`
 shared library. Corresponding source and notices:
 https://github.com/ArtifexSoftware/mupdf/tree/1.28.5
-https://mupdf.com/licensing/
+https://artifex.com/licensing/
 
 ## cmark-gfm 0.29.0.gfm.13
 
-The runtime contains the unmodified Arch/Omarchy `cmark-gfm 0.29.0.gfm.13-2`
-shared libraries. Full copyright notices: `runtime/licenses/cmark-gfm-COPYING`.
+The optional development runtime described by the original delivery used the
+unmodified Arch/Omarchy `cmark-gfm 0.29.0.gfm.13-2` shared libraries. This is not
+a direct dependency in the current `trazo.pro` or Arch recipe. Full copyright
+notices are retained in `runtime/licenses/cmark-gfm-COPYING`.
 Source: https://github.com/github/cmark-gfm/tree/0.29.0.gfm.13
 
 ## Omarchy application templates

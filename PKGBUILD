@@ -13,7 +13,7 @@ optdepends=('xdg-desktop-portal-gtk: file chooser for GTK and standalone window 
             'texlive-bin: forward and inverse LaTeX search')
 options=('!debug')
 source=("trazo-${pkgver}.tar.gz")
-sha256sums=('1caa5a56ae8066d0cbd937cc7d16944fa6004215a6540b13cec3094f6dfd48fa')
+sha256sums=('273d914979b59df280dead855f351e180e5a15560f5c3f7ec1795d1633e37388')
 
 build() {
     cd "${srcdir}/trazo-${pkgver}"
@@ -40,6 +40,8 @@ package() {
     install -Dm644 docs/COVERAGE.md "${pkgdir}/usr/share/doc/trazo/docs/COVERAGE.md"
     install -Dm644 docs/BENCHMARK.md "${pkgdir}/usr/share/doc/trazo/docs/BENCHMARK.md"
     install -Dm644 docs/TRACKPAD.md "${pkgdir}/usr/share/doc/trazo/docs/TRACKPAD.md"
+    install -Dm644 docs/CHEATSHEET.md "${pkgdir}/usr/share/doc/trazo/docs/CHEATSHEET.md"
+    install -Dm644 docs/OPEN_SOURCE.md "${pkgdir}/usr/share/doc/trazo/docs/OPEN_SOURCE.md"
     for image in editor.png cuadro-texto.png seleccion-anotaciones.png; do
         install -Dm644 "docs/${image}" "${pkgdir}/usr/share/doc/trazo/docs/${image}"
     done

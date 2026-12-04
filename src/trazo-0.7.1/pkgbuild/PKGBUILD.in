@@ -40,6 +40,8 @@ package() {
     install -Dm644 docs/COVERAGE.md "${pkgdir}/usr/share/doc/trazo/docs/COVERAGE.md"
     install -Dm644 docs/BENCHMARK.md "${pkgdir}/usr/share/doc/trazo/docs/BENCHMARK.md"
     install -Dm644 docs/TRACKPAD.md "${pkgdir}/usr/share/doc/trazo/docs/TRACKPAD.md"
+    install -Dm644 docs/CHEATSHEET.md "${pkgdir}/usr/share/doc/trazo/docs/CHEATSHEET.md"
+    install -Dm644 docs/OPEN_SOURCE.md "${pkgdir}/usr/share/doc/trazo/docs/OPEN_SOURCE.md"
     for image in editor.png cuadro-texto.png seleccion-anotaciones.png; do
         install -Dm644 "docs/${image}" "${pkgdir}/usr/share/doc/trazo/docs/${image}"
     done

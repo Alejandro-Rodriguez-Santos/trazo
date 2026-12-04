@@ -1,5 +1,7 @@
 # Tareas de Trazo
 
+- [x] Preparar README principal, inicio rápido, cheatsheet, agradecimientos y revisión documental de licencias, sin publicar el repositorio. [Seguimiento y límites](../SeguimientoAgente/2026-12-04-documentacion-open-source.md).
+
 - [x] Recolorear un cuadro seleccionado, deshacer, guardar y reabrir. [Pruebas de texto](../SeguimientoAgente/2026-11-18-cuadros-de-texto.md)
 - [x] Recuperar el color y grosor de las herramientas al alternarlas y al reiniciar. [Pruebas de preferencias](../SeguimientoAgente/2026-11-18-herramientas.md)
 - [x] Alinear el cursor y seguir escribiendo tras pulsar los botones de tamaño. [Pruebas del editor](../SeguimientoAgente/2026-11-18-cuadros-de-texto.md)

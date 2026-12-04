@@ -6,6 +6,10 @@ Editor nativo para Linux con lectura por teclado y anotaciones dentro del PDF.
 **Ctrl+S guarda el propio documento abierto**, con sus trazos, texto, notas y páginas
 nuevas. C++17, Qt Quick y MuPDF; licencia AGPL-3.0-or-later.
 
+Este es el manual detallado del programa. Para una referencia breve, consulta la
+[cheatsheet de atajos y comandos](docs/CHEATSHEET.md); para las condiciones de uso
+y los pasos previos a una publicación libre, consulta [licencias y publicación](docs/OPEN_SOURCE.md).
+
 ## Uso
 
 Abre **Trazo** desde el lanzador, arrastra un PDF o ejecuta `trazo open documento.pdf`.
@@ -43,7 +47,7 @@ activado, pues ese ajuste limita el dibujo con ratón, no la selección.
 - **Comentarios de resaltado.** La opción Comentario asocia una nota al texto resaltado en el PDF. Un pequeño indicador junto al resaltado señala los comentarios escritos. Al pasar el puntero sobre cualquier línea resaltada o sobre el icono, puedes leerlos con el formato Markdown básico de las notas adhesivas y abrirlos con doble clic para editarlos.
 - **Consulta sobre el PDF.** Pulsa **?** para seleccionar texto, arrastrar un rectángulo de una esquina a la opuesta o adjuntar la página completa. En el chat, «Añadir otra área» permite reunir fórmulas de distintas páginas antes de enviar una misma pregunta. Puedes escribirla o partir de una sugerencia en español.
 - **Conversaciones.** Cierra el panel para seguir leyendo. La siguiente selección se incorpora al chat activo. «Nuevo chat» inicia otra conversación y el historial permite volver a las anteriores. Arrastra la esquina del panel para cambiar su tamaño. Las conversaciones y los fragmentos adjuntos se conservan localmente.
-- **Modelos.** El selector indica cómo añadir un perfil si todavía no hay ninguno. Los perfiles identifican al proveedor y al modelo para el prototipo. La conversación sigue en simulación local y no consume API.
+- **Modelos.** La simulación local no consume API. Las conexiones opcionales OpenAI/Gemini permiten elegir modelos externos y enviarles el historial y los fragmentos adjuntos. Son experimentales: las pruebas existentes usan un servidor simulado, no cuentas reales. Trazo no garantiza cuotas gratuitas ni verifica los ajustes externos de facturación. Las credenciales se protegen con permisos de archivo, no con cifrado en reposo.
 - **Goma:** el desplegable permite elegir entre borrar anotaciones y pintar blanco.
   La goma blanca cubre contenido existente, conservando la posibilidad de deshacerlo;
   el contenido cubierto sigue presente debajo de la tinta.
@@ -211,3 +215,15 @@ heurística. El programa trabaja con una ventana por instancia y muestra las ref
 AGPL-3.0-or-later, por el uso de MuPDF. Geometría e icono de Cursor adaptados de Omasnap
 bajo MIT; avisos completos en [THIRD_PARTY.md](THIRD_PARTY.md).
 Los componentes de tema e idioma siguen las plantillas de aplicaciones de Omarchy.
+
+Gracias a [Sioyek](https://github.com/ahrm/sioyek), de ahrm y sus colaboradores,
+por la referencia funcional de lectura por teclado, comandos, marcas, portales
+y referencias. Su repositorio publica GNU GPLv3; estos créditos reconocen la
+inspiración documentada, sin afirmar que Trazo sea un fork ni certificar que no
+exista ningún fragmento heredado. La revisión de procedencia pendiente y el
+inventario de dependencias figuran en [licencias y publicación](docs/OPEN_SOURCE.md).
+
+Gracias también a MuPDF, Qt, Omasnap, las plantillas de Omarchy y MathJax.
+Las atribuciones no implican afiliación ni respaldo. AGPL permite usar, modificar
+y redistribuir, incluso comercialmente, conservando sus condiciones y ofreciendo
+el código correspondiente cuando proceda; no equivale a dominio público.

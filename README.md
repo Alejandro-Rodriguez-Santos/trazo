@@ -18,6 +18,24 @@ selección y anotación.
 [Manual](src/trazo-0.7.1/README.md) · [Licencia](#licencia) ·
 [Preparación de la publicación](src/trazo-0.7.1/docs/OPEN_SOURCE.md)
 
+## De dónde nace Trazo
+
+Trazo nace de la admiración por el excelente trabajo original de
+**[Sioyek](https://github.com/ahrm/sioyek)**, de ahrm y sus colaboradores.
+Su extraordinaria rapidez y su forma de leer y navegar documentos con el teclado
+fueron el impulso para este proyecto.
+
+La idea es llevar esa experiencia hacia una versión «hipervitaminada» en funciones
+para estudiar y trabajar sobre el PDF: subrayado, resaltado, escritura a mano,
+texto, notas y otras herramientas de edición, sin renunciar a una lectura ágil.
+**El objetivo es mantener la increíble velocidad de Sioyek e intentar mejorarla
+donde sea posible**, no acumular funciones a costa de la fluidez.
+
+Es una aspiración de diseño, no una afirmación de que Trazo ya iguale o supere
+su rendimiento: todavía no hay una comparación directa reproducible con Sioyek.
+Trazo no se presenta como un fork ni como sustituto oficial; reconoce a Sioyek
+como su inspiración principal y recomienda conocer el proyecto original.
+
 ## Qué puedes hacer
 
 - Leer por teclado: búsqueda, índice, marcas, marcadores, historial y portales.
@@ -160,7 +178,9 @@ de terceros sin identificar su origen y licencia.
 ## Agradecimientos e inspiraciones
 
 - **[Sioyek](https://github.com/ahrm/sioyek), de ahrm y sus colaboradores:** referencia
-  funcional para la lectura centrada en teclado, los comandos, las marcas, los
+  principal inspiración de Trazo y un excelente trabajo original cuyo mérito
+  queremos reconocer expresamente. Su rapidez y diseño de lectura motivaron este
+  proyecto. Es también la referencia funcional para los comandos, las marcas, los
   resaltados por letra, los portales y la consulta de referencias. Su documentación
   guía la [tabla de cobertura](src/trazo-0.7.1/docs/COVERAGE.md).
   Sioyek publica su licencia GNU GPLv3. Estos créditos reconocen la inspiración;

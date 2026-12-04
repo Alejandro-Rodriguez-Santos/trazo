@@ -1,10 +1,10 @@
 pkgname=trazo
 pkgver=@VERSION@
-pkgrel=7
+pkgrel=12
 pkgdesc='Handwriting and text annotations saved directly in PDF files'
 arch=('x86_64' 'aarch64')
 license=('AGPL-3.0-or-later')
-depends=('glibc' 'libgcc' 'libstdc++' 'qt6-base>=6.9' 'qt6-declarative>=6.9' 'qt6-svg' 'qt6-wayland' 'ttf-dejavu' 'desktop-file-utils' 'libmupdf>=1.28.5' 'xdg-desktop-portal')
+depends=('python' 'python-cryptography' 'glibc' 'libgcc' 'libstdc++' 'qt6-base>=6.9' 'qt6-declarative>=6.9' 'qt6-svg' 'qt6-wayland' 'ttf-dejavu' 'desktop-file-utils' 'libmupdf>=1.28.5' 'xdg-desktop-portal')
 makedepends=('gcc' 'make' 'pkgconf')
 checkdepends=('poppler-qt6')
 optdepends=('xdg-desktop-portal-gtk: file chooser for GTK and standalone window managers'
@@ -23,6 +23,7 @@ build() {
 check() {
     cd "${srcdir}/trazo-${pkgver}"
     TRAZO_MUPDF=system bin/test
+    python3 tests/queryai_test.py
 }
 
 package() {
@@ -31,6 +32,7 @@ package() {
     install -Dm644 pkgbuild/trazo.desktop "${pkgdir}/usr/share/applications/trazo.desktop"
     install -Dm644 pkgbuild/trazo.svg "${pkgdir}/usr/share/icons/hicolor/scalable/apps/trazo.svg"
     install -Dm644 LICENSE "${pkgdir}/usr/share/licenses/trazo/LICENSE"
+    install -Dm644 src/mathjax/LICENSE "${pkgdir}/usr/share/licenses/trazo/MathJax-Apache-2.0.txt"
     install -Dm644 THIRD_PARTY.md "${pkgdir}/usr/share/licenses/trazo/THIRD_PARTY.md"
     install -Dm644 runtime/licenses/Omasnap-MIT.txt "${pkgdir}/usr/share/licenses/trazo/Omasnap-MIT.txt"
     install -Dm644 README.md "${pkgdir}/usr/share/doc/trazo/README.md"

@@ -17,6 +17,8 @@
 #include <mupdf/pdf.h>
 #include <optional>
 
+class QJSEngine;
+
 struct MarkStyle {
   QColor colorValue;
   double widthValue = 1, opacityValue = 1;
@@ -138,6 +140,8 @@ public:
   Q_INVOKABLE void setReaderData(const QVariantMap &data);
   Q_INVOKABLE QVariantMap readingPosition(const QString &path) const;
   Q_INVOKABLE QVariantMap queryHistory();
+  Q_INVOKABLE QString renderQueryResponse(const QString &body, int maximumWidth = 400);
+  Q_INVOKABLE bool renameQueryChat(const QString &id, const QString &title);
   Q_INVOKABLE QString newQueryChat();
   Q_INVOKABLE bool activateQueryChat(const QString &id);
   Q_INVOKABLE bool saveQueryPrompt(const QString &id, const QString &prompt);
@@ -146,6 +150,7 @@ public:
   Q_INVOKABLE bool appendQueryTurn(const QString &id, const QString &question,
                                   const QString &response,
                                   const QVariantList &attachedSelections);
+  Q_INVOKABLE bool replaceQueryResponse(const QString &id, int index, const QString &response);
   Q_INVOKABLE QVariantMap queryProfile();
   Q_INVOKABLE QVariantList queryProfiles();
   Q_INVOKABLE bool selectQueryProfile(const QString &provider, const QString &model);
@@ -242,6 +247,8 @@ private:
   bool m_inlineModified = false;
   QVariantMap m_inlineState, m_readerData;
   QString m_queryHistoryError;
+  QJSEngine *m_queryMathEngine = nullptr;
+  QCache<QString, QString> m_queryMathCache{8 * 1024 * 1024};
   PageState m_inlineBefore;
   void rebuildGeometry();
   void record(HistoryEntry entry);

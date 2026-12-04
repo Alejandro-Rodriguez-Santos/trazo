@@ -22,8 +22,27 @@
 
 [Seguimiento del diseño](../SeguimientoAgente/2026-11-18-consulta-flotante.md)
 
-- [ ] Decidir en una entrega futura si se conecta un proveedor con visión y cómo se gestiona el consentimiento y el coste.
+- [x] **OpenAI · conexión implementada.** OAuth oficial en el navegador del sistema, cuentas/modelos, texto/capturas, historial y streaming; detención al límite sin fallback. Validada con servidor simulado, sin probar una cuenta real. Hay que desactivar el uso de créditos en ChatGPT: Trazo exige confirmación, pero no puede verificar ese ajuste. [Pruebas y límites reales](../SeguimientoAgente/2026-11-18-conexion-ia.md).
+- [x] **Gemini · conexión implementada.** Clave propia de AI Studio, catálogo, texto/capturas, historial y streaming; detención de envíos al agotar cuota. Validada con servidor simulado. Se exige confirmar proyecto gratuito sin facturación; la clave no permite verificar ni impedir cambios externos de billing. [Pruebas y límites reales](../SeguimientoAgente/2026-11-18-conexion-ia.md).
 
 ## Ampliación del asistente
 
 - [x] Validar la captura rectangular y la página completa, adjuntar varias áreas, redimensionar el panel, elegir el modelo, mostrar sugerencias en español y recuperar conversaciones anteriores.
+
+## Mejoras pendientes del chat flotante
+
+- [x] Renderizar LaTeX en las respuestas del chat, tanto fórmulas en línea como ecuaciones en bloque. [Pruebas y seguimiento](../SeguimientoAgente/2026-11-18-consulta-flotante.md)
+- [x] Dar más cuerpo a los botones del chat aumentando ligeramente su altura y su espacio interior. [Pruebas y seguimiento](../SeguimientoAgente/2026-11-18-consulta-flotante.md)
+- [x] Permitir renombrar conversaciones desde el historial y conservar el nuevo nombre al volver a abrir Trazo. [Pruebas y seguimiento](../SeguimientoAgente/2026-11-18-consulta-flotante.md)
+- [x] Permitir mover el chat arrastrando su cabecera y adaptar la distribución del panel al espacio disponible al redimensionarlo. [Pruebas y seguimiento](../SeguimientoAgente/2026-11-18-consulta-flotante.md)
+
+- [x] Seguir el final al enviar, recibir y crecer una respuesta; suspender al subir manualmente y reactivar al volver abajo. [Pruebas del scroll](../SeguimientoAgente/2026-11-18-scroll-chat.md)
+
+- [x] Agrupar streaming y seguimiento del final para reducir recreaciones; regenerar solo la última respuesta conservando pregunta, adjuntos y borrador. [Pruebas y límites](../SeguimientoAgente/2026-11-18-fluidez-regeneracion-chat.md).
+
+- [x] Añadir y editar comentarios con clic derecho sobre resaltados ya creados por Highlighter, conservar texto y comentario al guardar/reabrir y deshacer/rehacer sin duplicados. [Pruebas y límites](../SeguimientoAgente/2026-11-18-comentar-resaltado.md)
+- [x] Presentar respuestas como Markdown con LaTeX, seleccionar/copiar texto y mensajes, citar una selección, ofrecer acciones al pie y ampliar las capturas con vista previa. [Pruebas y límites](../SeguimientoAgente/2026-11-18-presentacion-chat.md)
+
+- [x] Empaquetar la entrega conjunta **0.7.1-11** con presentación del chat, fluidez/regeneración y comentarios de resaltados: makepkg limpio separado con **50 QtTest y 5 contratos Python pasados**, fuentes y sumas contrastadas, sin instalar. [Evidencia final](../SeguimientoAgente/2026-11-18-fluidez-regeneracion-chat.md).
+
+- [x] Ajustar proporción y ancho de capturas y evitar regenerar Markdown/LaTeX a cada píxel durante el redimensionado. [Pruebas y límites](../SeguimientoAgente/2026-11-19-redimensionado-capturas.md).

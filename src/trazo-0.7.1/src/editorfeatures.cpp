@@ -75,7 +75,7 @@ static pdf_obj *highlightSource(fz_context *ctx, pdf_annot *annot) {
 }
 
 static bool canEditHighlightComment(fz_context *ctx, pdf_annot *annot) {
-  return highlightMode(ctx, annot) == QStringLiteral("cursor") &&
+  return !highlightMode(ctx, annot).isEmpty() &&
          !(pdf_annot_flags(ctx, annot) &
            (PDF_ANNOT_IS_READ_ONLY | PDF_ANNOT_IS_LOCKED |
             PDF_ANNOT_IS_LOCKED_CONTENTS));
@@ -188,8 +188,7 @@ QVariantList Backend::stickyNotes(int number, bool includeHighlights) {
       if (flags & (PDF_ANNOT_IS_INVISIBLE | PDF_ANNOT_IS_HIDDEN | PDF_ANNOT_IS_NO_VIEW))
         continue;
       const auto kind = pdf_annot_type(m_ctx, annot);
-      const bool isHighlight = includeHighlights && kind == PDF_ANNOT_HIGHLIGHT &&
-                               highlightMode(m_ctx, annot) == QStringLiteral("cursor");
+      const bool isHighlight = includeHighlights && !highlightMode(m_ctx, annot).isEmpty();
       if (kind != PDF_ANNOT_TEXT && !isHighlight)
         continue;
       const auto text = isHighlight ? highlightComment(m_ctx, annot)
@@ -212,6 +211,8 @@ QVariantList Backend::stickyNotes(int number, bool includeHighlights) {
       } else {
         rect = normalizedRect(pdf_bound_annot(m_ctx, annot), size);
       }
+      if (isHighlight && rect.isEmpty())
+        rect = normalizedRect(pdf_bound_annot(m_ctx, annot), size);
       if (rect.isEmpty())
         continue;
       notes.append(QVariantMap{{"id", idOf(m_ctx, annot)},

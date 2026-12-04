@@ -316,5 +316,9 @@
   "Could not read a chat attachment.": "No se pudo leer un adjunto del chat.",
   "Could not save chat history.": "No se pudo guardar el historial.",
   "Could not read the chat profile.": "No se pudo leer el perfil del modelo.",
-  "Could not save the chat profile.": "No se pudo guardar el perfil del modelo."
+  "Could not save the chat profile.": "No se pudo guardar el perfil del modelo.",
+  "Rename": "Renombrar",
+  "Rename chat": "Renombrar conversación",
+  "Chat name": "Nombre de la conversación",
+  "Choose a chat name between 1 and 160 characters.": "Elige un nombre de entre 1 y 160 caracteres."
 }

@@ -1,0 +1,8 @@
+{
+  "private": true,
+  "description": "Build inputs for Trazo's offline MathJax SVG bundle",
+  "devDependencies": {
+    "esbuild": "0.25.12",
+    "mathjax-full": "3.2.2"
+  }
+}

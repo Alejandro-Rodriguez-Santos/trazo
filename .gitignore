@@ -3,3 +3,7 @@
 /src/*.tar.gz
 /src/trazo-*/build/
 /src/trazo-*/dist/
+__pycache__/
+*.py[cod]
+/trazo-*-arch-installer.tar.gz
+/trazo-*-arch-installer.tar.gz.sha256

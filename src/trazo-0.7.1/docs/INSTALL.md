@@ -25,7 +25,7 @@ bibliotecas de otro equipo.
 
 El instalador comprueba los archivos con SHA-256. `makepkg` instala las
 dependencias necesarias, compila, ejecuta las pruebas y pide los permisos de
-pacman para instalar el paquete. El resultado `trazo-0.7.1-7-<arquitectura>.pkg.tar.zst`
+pacman para instalar el paquete. El resultado `trazo-0.7.1-11-<arquitectura>.pkg.tar.zst`
 queda en esta carpeta. Trazo aparece en el lanzador y entre las aplicaciones
 para abrir PDF. No se cambia el lector predeterminado.
 
@@ -135,3 +135,10 @@ El empaquetado fuerza `TRAZO_MUPDF=system`, de modo que la existencia de un
 MuPDF en Arch, vuelve a ejecutar el instalador para recompilar el paquete.
 El paquete se instala en `/usr`; no contiene rutas del ordenador de desarrollo
 ni configura una variable `LD_LIBRARY_PATH` para ejecutarse.
+
+Las respuestas del chat renderizan fórmulas delimitadas por `$…$`, `\(…\)`,
+`$$…$$` y `\[…\]` con MathJax incluido localmente. No necesitan TeX, Node.js
+ni conexión. El historial permite renombrar conversaciones y conserva el nombre
+al reiniciar.
+
+Las conexiones IA opcionales requieren Python y python-cryptography, incluidos como dependencias. Consulta [conexiones IA](https://developers.openai.com/siwc/token-sharing-open-source/sign-in) para el acceso mediante ChatGPT; antes de enviar, desactiva el uso de créditos en sus ajustes. Gemini requiere un proyecto gratuito sin facturación; Trazo no puede verificar ese estado desde la clave.

@@ -1,4 +1,5 @@
 #include "backend.h"
+#include "queryai.h"
 #include "filepicker.h"
 #include "instancebridge.h"
 #include "pdfcanvas.h"
@@ -142,11 +143,13 @@ int main(int argc, char **argv) {
     qmlRegisterType<PdfCanvas>("Trazo", 1, 0, "PdfCanvas");
   qmlRegisterUncreatableType<Backend>("Trazo", 1, 0, "PdfBackend",
                                       "Use the application backend");
+  QueryAi queryAi;
   QQmlApplicationEngine engine;
   engine.addImageProvider("pdfpreview", new PdfPreviewProvider(&backend));
   QObject::connect(&translator, &Translator::changed, &engine,
                    &QQmlEngine::retranslate);
   engine.rootContext()->setContextProperty("backend", &backend);
+  engine.rootContext()->setContextProperty("queryAi", &queryAi);
   engine.rootContext()->setContextProperty("theme", &theme);
   engine.rootContext()->setContextProperty("translator", &translator);
   engine.rootContext()->setContextProperty("picker", &picker);

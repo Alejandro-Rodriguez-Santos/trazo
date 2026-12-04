@@ -223,6 +223,20 @@ QString Backend::newQueryChat() {
   }) ? id : QString{};
 }
 
+bool Backend::renameQueryChat(const QString &id, const QString &title) {
+  const auto name = title.trimmed();
+  if (name.isEmpty() || name.size() > 160) {
+    setQueryHistoryError(tr("Choose a chat name between 1 and 160 characters."));
+    return false;
+  }
+  return editQueryHistory([&](QVariantMap &history) {
+    return editChat(history, id, [&](QVariantMap &chat) {
+      chat["title"] = name;
+      return true;
+    });
+  });
+}
+
 bool Backend::activateQueryChat(const QString &id) {
   return editQueryHistory([&](QVariantMap &history) {
     if (!history.value("chats").toMap().contains(id))
@@ -273,6 +287,23 @@ bool Backend::appendQueryTurn(const QString &id, const QString &question,
       chat["messages"] = messages;
       chat["prompt"] = QString{};
       chat["attachments"] = QVariantList{};
+      return true;
+    });
+  });
+}
+
+bool Backend::replaceQueryResponse(const QString &id, int index, const QString &response) {
+  return editQueryHistory([&](QVariantMap &history) {
+    return editChat(history, id, [&](QVariantMap &chat) {
+      auto messages = chat.value("messages").toList();
+      if (index < 1 || index != messages.size() - 1 ||
+          messages[index].toMap().value("authorIsUser").toBool() ||
+          !messages[index - 1].toMap().value("authorIsUser").toBool())
+        return false;
+      auto message = messages[index].toMap();
+      message["body"] = response;
+      messages[index] = message;
+      chat["messages"] = messages;
       return true;
     });
   });

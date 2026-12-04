@@ -530,7 +530,11 @@ void PdfCanvas::mousePressEvent(QMouseEvent *e) {
     if (m_backend && m_backend->loaded()) {
       const bool right = e->button() == Qt::RightButton;
       const auto point = normalized(e->position());
-      if (right && m_tool == "cursor" && !m_selectionRects.isEmpty() &&
+      const auto highlight = right ? m_backend->annotationAt(m_pageIndex, point, true)
+                                   : QVariantMap();
+      if (!highlight.isEmpty())
+        emit highlightCommentRequested(highlight);
+      else if (right && m_tool == "cursor" && !m_selectionRects.isEmpty() &&
           m_backend->textSelectionContains(m_pageIndex, point))
         emit selectionMenuRequested(e->position());
       else

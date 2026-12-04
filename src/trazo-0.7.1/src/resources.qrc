@@ -3,4 +3,6 @@
 <file>hand.svg</file>
 <file>highlight.svg</file>
 <file>FloatingQueryChat.qml</file>
+<file>mathjax/tex-svg.js</file>
+<file>queryai.py</file>
 </qresource></RCC>

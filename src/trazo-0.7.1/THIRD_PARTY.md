@@ -53,3 +53,10 @@ SOFTWARE.
 open arrowheads, and constrained endpoints. Copyright (c) 2026 Tobi Lütke.
 MIT license: `runtime/licenses/Omasnap-MIT.txt`.
 Source: https://github.com/omacom/omasnap (recorded revision in docs/COVERAGE.md).
+
+## MathJax 3.2.2
+
+The offline chat formula renderer bundles MathJax and TeX font outlines under
+Apache-2.0, with the Apache-2.0 mhchem parser. Full license and reproducible
+build inputs: `src/mathjax/`. Source: https://github.com/mathjax/MathJax-src/tree/3.2.2
+No JavaScript package manager is required to build or run Trazo.

@@ -18,6 +18,7 @@
 #include <QClipboard>
 #include <QPointingDevice>
 #include "backend.h"
+#include "queryai.h"
 #include "instancebridge.h"
 #include "pdfpreview.h"
 #include "pdfcanvas.h"
@@ -101,6 +102,102 @@ static PdfCanvas *pageCanvas(QQuickItem *parent,int page) {
 class Tests:public QObject {
     Q_OBJECT
 private slots:
+    void queryPresentationMarkdown() {
+        Backend backend;
+        const auto html = backend.renderQueryResponse(
+            "# Título\n\n**negrita** y *cursiva* con $x^2$\n\n- Uno\n- Dos\n\n"
+            "```cpp\n$x$ <tag>\n```\n\n"
+            "![remota](https://example.invalid/secret.png) [enlace](file:///etc/passwd)\n"
+            "<script>alert(1)</script>", 320);
+        QVERIFY(html.contains("<h1"));
+        QVERIFY(html.contains("font-weight:700"));
+        QVERIFY(html.contains("font-style:italic"));
+        QVERIFY(html.contains("<ul"));
+        QCOMPARE(html.count("<img "), 1);
+        QVERIFY(html.contains("$x$ &lt;tag&gt;"));
+        QVERIFY(!html.contains("href="));
+        QVERIFY(!html.contains("<script>"));
+    }
+
+    void queryMathRendering() {
+        Backend backend;
+        const QString body = R"(Inline $\frac{a_1}{\sqrt{b}}$ and \(x^2\).
+$$\sum_{i=1}^{n}i=\frac{n(n+1)}{2}$$
+\[\begin{pmatrix}1&2\\3&4\end{pmatrix}\]
+<script>unsafe</script>)";
+        const auto html = backend.renderQueryResponse(body, 280);
+        QCOMPARE(html.count("<img "), 4);
+        QVERIFY(html.contains("&lt;script&gt;unsafe&lt;/script&gt;"));
+        QVERIFY(html.contains("<br><img"));
+        const QRegularExpression images("src=\"data:image/png;base64,([^\"]+)\"");
+        auto matches = images.globalMatch(html);
+        while (matches.hasNext()) {
+            const auto png = QByteArray::fromBase64(matches.next().captured(1).toLatin1());
+            const auto image = QImage::fromData(png, "PNG");
+            QVERIFY(!image.isNull());
+            QVERIFY(image.width() <= 560);
+            QVERIFY(image.height() > 10);
+            int opaque = 0;
+            for (int y = 0; y < image.height(); ++y)
+                for (int x = 0; x < image.width(); ++x)
+                    opaque += image.pixelColor(x, y).alpha() > 0;
+            QVERIFY(opaque > 20);
+        }
+        QCOMPARE(backend.renderQueryResponse(body, 280), html);
+        QVERIFY(backend.renderQueryResponse(R"(Unclosed $x and `\(code\)` and \$5)").contains("Unclosed $x"));
+        QVERIFY(!backend.renderQueryResponse(R"($\unknowncommand{x}$)").contains("<img"));
+
+        // Qt Quick must load the embedded image, not just produce an HTML tag.
+        QQmlEngine engine;
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick; Text { width: 300; textFormat: Text.RichText; color: 'white'; font.pixelSize: 14 }", QUrl());
+        QScopedPointer<QObject> object(component.create());
+        QVERIFY2(object, qPrintable(component.errorString()));
+        auto *item = qobject_cast<QQuickItem *>(object.data());
+        QVERIFY(item);
+        QQuickWindow window;
+        window.resize(320, 220);
+        window.setColor(Qt::black);
+        item->setParentItem(window.contentItem());
+        item->setProperty("text", backend.renderQueryResponse(R"($$\frac{a}{b}$$)", 280));
+        window.show();
+        QTest::qWait(80);
+        const auto shot = window.grabWindow();
+        QVERIFY(!shot.isNull());
+        int visiblePixels = 0;
+        for (int y = 0; y < shot.height(); ++y)
+            for (int x = 0; x < shot.width(); ++x)
+                visiblePixels += shot.pixelColor(x, y).red() > 120;
+        QVERIFY(visiblePixels > 20);
+    }
+
+    void renameQueryHistory() {
+        QTemporaryDir tmp;
+        const ScopedStateDir state(tmp.path());
+        QString firstId, secondId;
+        {
+            Backend backend;
+            firstId = backend.newQueryChat();
+            secondId = backend.newQueryChat();
+            QVERIFY(backend.saveQueryDraft(firstId, "Borrador intacto", {}));
+            QVERIFY(backend.renameQueryChat(firstId, "  Álgebra y energía  "));
+            QVERIFY(!backend.renameQueryChat(firstId, "   "));
+            QVERIFY(!backend.renameQueryChat(firstId, QString(161, 'x')));
+            QVERIFY(!backend.renameQueryChat("missing", "Nombre"));
+            QVERIFY(backend.appendQueryTurn(firstId, "Pregunta", "Respuesta", {}));
+        }
+        Backend reopened;
+        const auto history = reopened.queryHistory();
+        QCOMPARE(history.value("activeId").toString(), secondId);
+        for (const auto &item : history.value("chats").toList()) {
+            const auto chat = item.toMap();
+            if (chat.value("id").toString() == firstId) {
+                QCOMPARE(chat.value("title").toString(), "Álgebra y energía");
+                QCOMPARE(chat.value("messages").toList().size(), 2);
+            }
+        }
+    }
+
     void persistentQueryHistory() {
         QTemporaryDir tmp;
         QVERIFY(tmp.isValid());
@@ -188,6 +285,153 @@ private slots:
         QVERIFY(!backend.queryHistoryError().isEmpty());
         QVERIFY(backend.newQueryChat().isEmpty());
         QCOMPARE(read(path), invalid);
+    }
+
+    void queryAiPrivateProcessAndConsent() {
+        QTemporaryDir tmp;
+        QVERIFY(tmp.isValid());
+        const ScopedStateDir state(tmp.path());
+        QueryAi ai;
+        QVERIFY(ai.command({{"action", "status"}}));
+        QTRY_VERIFY_WITH_TIMEOUT(!ai.busy(), 5000);
+        QVERIFY2(ai.error().isEmpty(), qPrintable(ai.error()));
+        QVERIFY(!ai.status().value("openai").toBool());
+        QVERIFY(!ai.status().value("gemini").toBool());
+        QFile credentials(tmp.filePath("ai/credentials.json"));
+        QVERIFY(credentials.exists());
+        QCOMPARE(credentials.permissions() & (QFileDevice::ReadGroup | QFileDevice::WriteGroup |
+                 QFileDevice::ReadOther | QFileDevice::WriteOther), QFileDevice::Permissions{});
+        Theme theme(tmp.path());
+        Translator translator(tmp.filePath("language"));
+        FilePicker picker;
+        Backend backend;
+        QVERIFY(backend.saveQueryProfile("OpenAI", "unavailable-test-model"));
+        QQmlApplicationEngine engine;
+        engine.addImageProvider("pdfpreview", new PdfPreviewProvider(&backend));
+        engine.rootContext()->setContextProperty("backend", &backend);
+        engine.rootContext()->setContextProperty("queryAi", &ai);
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.rootContext()->setContextProperty("translator", &translator);
+        engine.rootContext()->setContextProperty("picker", &picker);
+        engine.load(QUrl("qrc:/Main.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window);
+        auto *chat = window->findChild<QObject *>("floatingQueryChat");
+        QVERIFY(chat);
+        QVERIFY(QMetaObject::invokeMethod(chat, "open"));
+        QTRY_VERIFY(chat->property("opened").toBool());
+        QTRY_VERIFY(!ai.busy());
+        auto *question = visualChild(window->contentItem(), "queryQuestion");
+        QVERIFY(question);
+        QVERIFY(question->setProperty("text", "Una pregunta sin permiso"));
+        QVERIFY(QMetaObject::invokeMethod(chat, "sendQuestion"));
+        QCOMPARE(chat->property("panel").toString(), "connections");
+        QVERIFY(!ai.busy());
+        const auto history = backend.queryHistory();
+        const auto chats = history.value("chats").toList();
+        QCOMPARE(chats.size(), 1);
+        QVERIFY(chats.first().toMap().value("messages").toList().isEmpty());
+        auto *key = visualChild(window->contentItem(), "queryGeminiKey");
+        QVERIFY(key);
+        QVERIFY(key->setProperty("text", "dummy-secret-not-a-key"));
+        QVERIFY(QMetaObject::invokeMethod(chat, "close"));
+        QTRY_VERIFY(!chat->property("opened").toBool());
+        QTRY_VERIFY(key->property("text").toString().isEmpty());
+        QVERIFY(credentials.open(QIODevice::ReadOnly));
+        QVERIFY(!credentials.readAll().contains("dummy-secret"));
+        QVERIFY(!QJsonDocument::fromVariant(backend.queryHistory()).toJson().contains("dummy-secret"));
+    }
+
+    void queryPresentationSelection() {
+        QTemporaryDir tmp;
+        const ScopedStateDir state(tmp.path());
+        Backend backend;
+        const auto id = backend.newQueryChat();
+        const QString response = QStringLiteral("**Respuesta** seleccionable $$\\frac{%1}{b}$$")
+                                     .arg(QString("a+").repeated(80) + "a");
+        QVERIFY(backend.appendQueryTurn(id, "Pregunta", response, {}));
+        Theme theme(tmp.path());
+        Translator translator(tmp.filePath("language"));
+        FilePicker picker;
+        QQmlApplicationEngine engine;
+        engine.addImageProvider("pdfpreview", new PdfPreviewProvider(&backend));
+        engine.rootContext()->setContextProperty("backend", &backend);
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.rootContext()->setContextProperty("translator", &translator);
+        engine.rootContext()->setContextProperty("picker", &picker);
+        engine.load(QUrl("qrc:/Main.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        window->resize(1200, 1000);
+        auto *chat = window->findChild<QObject *>("floatingQueryChat");
+        QVERIFY(chat);
+        chat->setProperty("preferredHeight", 940);
+        QVERIFY(QMetaObject::invokeMethod(chat, "open"));
+        QTRY_VERIFY(chat->property("opened").toBool());
+        auto *content = window->contentItem();
+        QTRY_VERIFY(visualChild(content, "queryMessageBody"));
+        auto *body = visualChild(content, "queryMessageBody");
+        QVERIFY(body->property("readOnly").toBool());
+        QVERIFY(body->property("selectByMouse").toBool());
+        QVERIFY(QMetaObject::invokeMethod(body, "selectAll"));
+        QVERIFY(!body->property("selectedText").toString().isEmpty());
+        QVERIFY(QMetaObject::invokeMethod(body, "copy"));
+        QVERIFY(!QGuiApplication::clipboard()->text().isEmpty());
+        auto *question = visualChild(content, "queryQuestion");
+        question->setProperty("text", "Mi borrador");
+        QVERIFY(QMetaObject::invokeMethod(chat, "quoteSelection", Q_ARG(QVariant, "Una cita")));
+        QVERIFY(question->property("text").toString().contains("> Una cita"));
+        QVERIFY(question->property("text").toString().contains("Mi borrador"));
+        QTRY_VERIFY(visualChild(content, "queryCopyMessage1"));
+        auto *copy = visualChild(content, "queryCopyMessage1");
+        QVERIFY(QMetaObject::invokeMethod(copy, "clicked"));
+        QCOMPARE(QGuiApplication::clipboard()->text(), response);
+        QTRY_VERIFY(visualChild(content, "queryRegenerateResponse1"));
+        body = visualChild(copy->parentItem()->parentItem(), "queryMessageBody");
+        QVERIFY(body);
+        // Native wrapping continues during a resize, but expensive rich text
+        // generation must wait for release even across many distinct widths.
+        auto *handle = visualChild(content, "queryResizeHandle");
+        QVERIFY(handle);
+        const auto grip = handle->mapToScene(handle->boundingRect().center()).toPoint();
+        const auto oldWidth = body->width();
+        const auto oldRenderWidth = body->property("renderWidth").toDouble();
+        QSignalSpy rendered(body, SIGNAL(textChanged()));
+        QTest::mousePress(window, Qt::LeftButton, {}, grip);
+        for (int step = 1; step <= 8; ++step) {
+            QTest::mouseMove(window, grip - QPoint(step * 8, step * 2));
+            QTest::qWait(20);
+        }
+        QVERIFY(body->width() > oldWidth + 30);
+        QCOMPARE(body->property("renderWidth").toDouble(), oldRenderWidth);
+        QCOMPARE(rendered.count(), 0);
+        QTest::mouseRelease(window, Qt::LeftButton, {}, grip - QPoint(64, 16));
+        QTRY_VERIFY(body->property("renderWidth").toDouble() > oldRenderWidth + 30);
+        QTRY_VERIFY(rendered.count() > 0);
+        QImage captureImage(1200, 280, QImage::Format_RGB32);
+        captureImage.fill(Qt::blue);
+        const auto capturePath = tmp.filePath("capture.png");
+        QVERIFY(captureImage.save(capturePath));
+        QVariantMap selection{{"kind", "region"}, {"page", 0},
+                              {"image", QUrl::fromLocalFile(capturePath).toString()}};
+        QVERIFY(QMetaObject::invokeMethod(chat, "openSelection", Q_ARG(QVariant, selection)));
+        QTRY_VERIFY(visualChild(content, "queryContextImage"));
+        QTest::qWait(100);
+        auto *panelScroll = visualChild(content, "queryPanelScroll");
+        QVERIFY(panelScroll);
+        panelScroll->setProperty("contentY", qMax(0., panelScroll->property("contentHeight").toDouble() - panelScroll->height()));
+        QTest::qWait(30);
+        auto *capture = visualChild(content, "queryContextImage");
+        QTRY_VERIFY(capture->width() > 350);
+        QVERIFY(qAbs(capture->height() / capture->width() - 280. / 1200.) < .01);
+        QVERIFY(capture->parentItem()->height() - capture->height() < 65);
+        QCOMPARE(capture->property("fillMode").toInt(), 1); // PreserveAspectFit
+        QTest::mouseClick(window, Qt::LeftButton, {}, capture->mapToScene(capture->boundingRect().center()).toPoint());
+        auto *preview = chat->findChild<QObject *>("queryImagePreview");
+        QVERIFY(preview);
+        QTRY_VERIFY(preview->property("opened").toBool());
+        QVERIFY(preview->property("width").toDouble() > 800);
     }
 
     void floatingQueryChatControls() {
@@ -291,16 +535,191 @@ private slots:
         const auto *list = visualChild(content, "queryHistoryList");
         QVERIFY(list);
         QTRY_COMPARE(list->property("count").toInt(), 2);
-        for (const auto &name : {"queryHistoryEntry0", "queryHistoryEntry1"}) {
-            const auto *entry = visualChild(content, name);
+        int firstIndex = -1;
+        for (int index = 0; index < 2; ++index) {
+            const auto *entry = visualChild(content, QString("queryHistoryEntry%1").arg(index));
             QVERIFY(entry);
-            if (entry->property("text").toString() == "Primera pregunta") {
-                QVERIFY(click(name));
-                break;
-            }
+            if (entry->property("text").toString() == "Primera pregunta")
+                firstIndex = index;
         }
+        QVERIFY(firstIndex >= 0);
+        QVERIFY(click(QString("queryRenameChat%1").arg(firstIndex)));
+        auto *renameDialog = chat->findChild<QObject *>("queryRenameDialog");
+        QVERIFY(renameDialog);
+        QTRY_VERIFY(renameDialog->property("opened").toBool());
+        auto *renameTitle = visualChild(content, "queryRenameTitle");
+        QVERIFY(renameTitle);
+        renameTitle->setProperty("text", "Conversación renombrada");
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_VERIFY(!renameDialog->property("visible").toBool());
+        Backend reopenedHistory;
+        const auto renamed = reopenedHistory.queryHistory().value("chats").toList().first().toMap();
+        QCOMPARE(renamed.value("id").toString(), firstChat);
+        QCOMPARE(renamed.value("title").toString(), "Conversación renombrada");
+        QTRY_COMPARE(visualChild(content, "queryHistoryEntry0")->property("text").toString(), "Conversación renombrada");
+        QVERIFY(click("queryHistoryEntry0"));
         QTRY_COMPARE(chat->property("activeChatId").toString(), firstChat);
         QCOMPARE(conversation->property("count").toInt(), 2);
+
+        // Moving the title moves the panel without resizing it or consuming a button click.
+        auto *header = visualChild(content, "queryDragHeader");
+        QVERIFY(header);
+        const auto dragStart = header->mapToScene(header->boundingRect().center()).toPoint();
+        const QPointF previousPosition(chat->property("x").toDouble(), chat->property("y").toDouble());
+        const auto previousSize = QSizeF(chat->property("width").toDouble(), chat->property("height").toDouble());
+        QTest::mousePress(window, Qt::LeftButton, {}, dragStart);
+        QTest::mouseMove(window, dragStart - QPoint(20, 20));
+        QTest::mouseMove(window, dragStart - QPoint(100, 70));
+        QTest::mouseRelease(window, Qt::LeftButton, {}, dragStart - QPoint(100, 70));
+        QTRY_VERIFY(chat->property("x").toDouble() < previousPosition.x());
+        QTRY_VERIFY(chat->property("y").toDouble() < previousPosition.y());
+        QCOMPARE(QSizeF(chat->property("width").toDouble(), chat->property("height").toDouble()), previousSize);
+        QVERIFY(click("openQueryHistory"));
+        QTRY_COMPARE(chat->property("panel").toString(), "history");
+        QVERIFY(click("openQueryHistory"));
+        QTRY_COMPARE(chat->property("panel").toString(), "");
+
+        // Narrow, short panels reflow and scroll instead of overlapping or clipping controls.
+        chat->setProperty("preferredWidth", 320);
+        chat->setProperty("preferredHeight", 360);
+        QTRY_VERIFY(chat->property("narrow").toBool());
+        QTest::qWait(100);
+        auto *send = visualChild(content, "sendQueryQuestion");
+        auto *add = visualChild(content, "queryAddArea");
+        auto *firstSuggestion = visualChild(content, "querySuggestion0");
+        auto *secondSuggestion = visualChild(content, "querySuggestion1");
+        QVERIFY(send && add && firstSuggestion && secondSuggestion);
+        QVERIFY(send->height() >= 40);
+        QVERIFY(question->width() > 240);
+        QVERIFY(send->mapToScene(QPointF()).y() >= question->mapToScene(QPointF(0, question->height())).y());
+        QVERIFY(secondSuggestion->mapToScene(QPointF()).y() >=
+                firstSuggestion->mapToScene(QPointF(0, firstSuggestion->height())).y());
+        auto *scroll = visualChild(content, "queryPanelScroll");
+        QVERIFY(scroll);
+        QVERIFY(scroll->property("contentHeight").toDouble() > scroll->height());
+        const auto wheelPoint = header->mapToScene(header->boundingRect().center());
+        QWheelEvent panelWheel(wheelPoint, wheelPoint, {}, {0, -960}, Qt::NoButton,
+                               Qt::NoModifier, Qt::NoScrollPhase, false);
+        QCoreApplication::sendEvent(window, &panelWheel);
+        QTRY_VERIFY(scroll->property("contentY").toDouble() > 0);
+        scroll->setProperty("contentY", scroll->property("contentHeight").toDouble() - scroll->height());
+        QTest::qWait(100);
+        QVERIFY(question->setProperty("text", "Pregunta en panel pequeño"));
+        QVERIFY(click("sendQueryQuestion"));
+        QTRY_COMPARE(conversation->property("count").toInt(), 4);
+        window->resize(830, 580);
+        QTest::qWait(100);
+        QVERIFY(chat->property("x").toDouble() >= 16);
+        QVERIFY(chat->property("y").toDouble() >= 16);
+        QVERIFY(chat->property("x").toDouble() + chat->property("width").toDouble() <= window->width() - 16);
+        QVERIFY(chat->property("y").toDouble() + chat->property("height").toDouble() <= window->height() - 16);
+
+        chat->setProperty("preferredWidth", 476);
+        chat->setProperty("preferredHeight", 558);
+        window->resize(1000, 820);
+        for (int i = 0; i < 8; ++i) {
+            question->setProperty("text", QString("Pregunta %1 para desplazar el historial").arg(i));
+            QVERIFY(QMetaObject::invokeMethod(chat, "sendQuestion"));
+        }
+        auto *messageList = visualChild(content, "queryMessages");
+        QVERIFY(messageList);
+        QTRY_VERIFY(messageList->property("contentY").toDouble() > 0);
+        const auto previousScroll = messageList->property("contentY").toDouble();
+        const auto messagePoint = messageList->mapToScene(messageList->boundingRect().center());
+        QWheelEvent messageWheel(messagePoint, messagePoint, {}, {0, 480}, Qt::NoButton,
+                                 Qt::NoModifier, Qt::NoScrollPhase, false);
+        QCoreApplication::sendEvent(window, &messageWheel);
+        QTRY_VERIFY(messageList->property("contentY").toDouble() < previousScroll);
+    }
+
+    void regenerateLastQueryResponse() {
+        QTemporaryDir tmp;
+        const ScopedStateDir state(tmp.path());
+        Backend backend;
+        const auto id = backend.newQueryChat();
+        const QVariantList attachments{QVariantMap{{"kind", "text"}, {"text", "Context"}, {"page", 2}}};
+        QVERIFY(backend.appendQueryTurn(id, "Question", "Old", attachments));
+        QVERIFY(backend.saveQueryDraft(id, "Draft", attachments));
+        QVERIFY(!backend.replaceQueryResponse(id, 0, "Invalid"));
+        QVERIFY(backend.replaceQueryResponse(id, 1, "New"));
+        Backend reopened;
+        auto chat = reopened.queryHistory()["chats"].toList().first().toMap();
+        auto messages = chat["messages"].toList();
+        QCOMPARE(messages.size(), 2);
+        QCOMPARE(messages[0].toMap()["body"].toString(), QString("Question"));
+        QCOMPARE(messages[0].toMap()["attachments"].toList(), attachments);
+        QCOMPARE(messages[1].toMap()["body"].toString(), QString("New"));
+        QCOMPARE(chat["prompt"].toString(), QString("Draft"));
+        QCOMPARE(chat["attachments"].toList(), attachments);
+        QVERIFY(backend.appendQueryTurn(id, "Follow-up", "Answer", {}));
+        QVERIFY(!backend.replaceQueryResponse(id, 1, "Must not overwrite"));
+        messages = backend.queryHistory()["chats"].toList().first().toMap()["messages"].toList();
+        QCOMPARE(messages[1].toMap()["body"].toString(), QString("New"));
+    }
+
+    void floatingQueryChatFollowsGrowingAnswer() {
+        QTemporaryDir tmp;
+        const ScopedStateDir state(tmp.path());
+        Theme theme(tmp.path());
+        Translator translator(tmp.filePath("language"));
+        FilePicker picker;
+        Backend backend;
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("backend", &backend);
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.rootContext()->setContextProperty("translator", &translator);
+        engine.rootContext()->setContextProperty("picker", &picker);
+        engine.load(QUrl("qrc:/Main.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window);
+        window->resize(1000, 820);
+        auto *chat = window->findChild<QObject *>("floatingQueryChat");
+        QVERIFY(chat);
+        QVERIFY(QMetaObject::invokeMethod(chat, "open"));
+        QTRY_VERIFY(chat->property("opened").toBool());
+        auto *list = visualChild(window->contentItem(), "queryMessages");
+        QVERIFY(list);
+        QVariantList entries;
+        auto update = [&](int lines) {
+            entries = {QVariantMap{{"authorIsUser", false},
+                {"body", QString("A growing answer with wrapped text.\n").repeated(lines)},
+                {"attachments", QVariantList{}}}};
+            if (list->property("count").toInt() == 0) {
+                list->setProperty("model", entries);
+                chat->setProperty("streamingIndex", 0);
+            }
+            chat->setProperty("streamingBody", QString("A growing answer with wrapped text.\n").repeated(lines));
+        };
+        auto atEnd = [&] {
+            return list->property("contentY").toDouble() + list->height()
+                >= list->property("originY").toDouble() + list->property("contentHeight").toDouble() - 3;
+        };
+        update(30);
+        QTRY_VERIFY(list->property("contentHeight").toDouble() > list->height());
+        QTRY_VERIFY(atEnd());
+        update(60); // Grow the property without replacing the model or delegates.
+        QTRY_VERIFY(atEnd());
+        QCOMPARE(list->property("count").toInt(), 1);
+        const QPointF point = list->mapToScene(list->boundingRect().center());
+        QWheelEvent up(point, point, {}, {0, 120}, Qt::NoButton,
+                       Qt::NoModifier, Qt::NoScrollPhase, false);
+        QCoreApplication::sendEvent(window, &up);
+        QTRY_VERIFY(!list->property("followTail").toBool());
+        QTRY_VERIFY(!atEnd());
+        update(90);
+        QTest::qWait(100);
+        QVERIFY(!list->property("followTail").toBool());
+        QVERIFY(!atEnd());
+        QWheelEvent down(point, point, {0, -100000}, {}, Qt::NoButton,
+                         Qt::NoModifier, Qt::ScrollUpdate, false);
+        QCoreApplication::sendEvent(window, &down);
+        QTRY_VERIFY(list->property("followTail").toBool());
+        QTRY_VERIFY(atEnd());
+        entries.append(QVariantMap{{"authorIsUser", true}, {"body", "Next question"},
+                                   {"attachments", QVariantList{}}});
+        list->setProperty("model", entries);
+        QTRY_VERIFY(atEnd());
     }
 
     void floatingPdfQuery() {
@@ -364,6 +783,21 @@ private slots:
             auto *item = visualChild(content, name);
             if (!item || !item->isVisible() || !item->isEnabled())
                 return false;
+            auto *panelScroll = visualChild(content, "queryPanelScroll");
+            if (panelScroll && panelScroll->isAncestorOf(item)) {
+                const auto y = panelScroll->mapFromItem(item, item->boundingRect().center()).y();
+                if (y < 0 || y >= panelScroll->height()) {
+                    const auto wheelPoint = panelScroll->mapToScene(QPointF(panelScroll->width() - 2,
+                                                                                   panelScroll->height() / 2));
+                    QTest::mouseMove(window, wheelPoint.toPoint());
+                    QWheelEvent scroll(wheelPoint, wheelPoint, {}, {0, y < 0 ? 12000 : -12000},
+                                       Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+                    QCoreApplication::sendEvent(window, &scroll);
+                    QTest::qWait(30);
+                    const auto visibleY = panelScroll->mapFromItem(item, item->boundingRect().center()).y();
+                    if (visibleY < 0 || visibleY >= panelScroll->height()) return false;
+                }
+            }
             QTest::mouseClick(window, Qt::LeftButton, {}, item->mapToScene(item->boundingRect().center()).toPoint());
             return true;
         };
@@ -577,6 +1011,19 @@ private slots:
         QCOMPARE(question->property("text").toString(), draft);
         const auto beforeAdd = chat->property("attachments").toList();
         const auto startAdd = [&] {
+            // Large attachment cards make the panel scrollable; reach the composer
+            // through the same wheel interaction available to the reader.
+            auto *panelScroll = visualChild(content, "queryPanelScroll");
+            QVERIFY(panelScroll);
+            const auto wheelPoint = panelScroll->mapToScene(QPointF(panelScroll->width() / 2, 5));
+            QTest::mouseMove(window, wheelPoint.toPoint());
+            QWheelEvent scrollComposer(wheelPoint, wheelPoint, {}, {0, -12000}, Qt::NoButton,
+                                       Qt::NoModifier, Qt::NoScrollPhase, false);
+            QCoreApplication::sendEvent(window, &scrollComposer);
+            auto *addArea = visualChild(content, "queryAddArea");
+            QVERIFY(addArea);
+            QTRY_VERIFY(panelScroll->mapFromItem(addArea, addArea->boundingRect().center()).y()
+                        < panelScroll->height());
             QVERIFY(click("queryAddArea"));
             QTRY_VERIFY(visualChild(content, "queryAddAreaAction"));
             QVERIFY(click("queryAddAreaAction"));
@@ -1049,8 +1496,8 @@ private slots:
         backend.highlightSelection(Qt::cyan, "b");
         const auto sioyek = backend.highlightList().last().toMap();
         backend.setHighlightComment(0, sioyek.value("id").toString(), edited);
-        QVERIFY(backend.highlightList().last().toMap().value("comment").toString().isEmpty());
-        QCOMPARE(markers().size(), 1);
+        QCOMPARE(backend.highlightList().last().toMap().value("comment").toString(), edited);
+        QCOMPARE(markers().size(), 2);
         QVERIFY(backend.save());
 
         auto external = Poppler::Document::load(path);
@@ -1937,7 +2384,8 @@ private slots:
         QCOMPARE(backend.highlightList().first().toMap().value("highlightMode").toString(),
                  QString("cursor"));
 
-        QTest::mouseClick(window, Qt::RightButton, {}, selected);
+        QTest::mouseMove(window, selected);
+        QVERIFY(QMetaObject::invokeMethod(menu, "showAt", Q_ARG(QVariant, QVariant(QPointF(selected)))));
         QTRY_VERIFY(opened(menu));
         repeat = visualChild(window->contentItem(), "repeatSelectionHighlight");
         QVERIFY(repeat);
@@ -1963,7 +2411,8 @@ private slots:
         QTest::mouseClick(window, Qt::LeftButton, {}, center(sioyek));
         QTRY_VERIFY(closed(menu));
 
-        QTest::mouseClick(window, Qt::RightButton, {}, selected);
+        QTest::mouseMove(window, selected);
+        QVERIFY(QMetaObject::invokeMethod(menu, "showAt", Q_ARG(QVariant, QVariant(QPointF(selected)))));
         QTRY_VERIFY(opened(menu));
         QTest::mouseMove(window, center(colorButton));
         QTRY_VERIFY(flyout->isVisible());
@@ -1975,7 +2424,8 @@ private slots:
         QTest::mouseClick(window, Qt::LeftButton, {}, center(blue));
         QTRY_VERIFY(closed(menu));
 
-        QTest::mouseClick(window, Qt::RightButton, {}, selected);
+        QTest::mouseMove(window, selected);
+        QVERIFY(QMetaObject::invokeMethod(menu, "showAt", Q_ARG(QVariant, QVariant(QPointF(selected)))));
         QTRY_VERIFY(opened(menu));
         repeat = visualChild(window->contentItem(), "repeatSelectionHighlight");
         QVERIFY(repeat);
@@ -2015,7 +2465,8 @@ private slots:
         QTest::keyClick(window, Qt::Key_Escape);
         QTRY_VERIFY(closed(menu));
 
-        QTest::mouseClick(window, Qt::RightButton, {}, selected);
+        QTest::mouseMove(window, selected);
+        QVERIFY(QMetaObject::invokeMethod(menu, "showAt", Q_ARG(QVariant, QVariant(QPointF(selected)))));
         QTRY_VERIFY(opened(menu));
         auto comment = visualChild(window->contentItem(), "commentPdfSelection");
         QVERIFY(comment);
@@ -2045,6 +2496,52 @@ private slots:
         QCOMPARE(last.value("mode").toString(), QString("sioyek"));
         QCOMPARE(last.value("color").toString(), QString("b"));
         backend.setReaderData(originalReaderData);
+    }
+    void highlighterExistingCommentRoundTrip() {
+        QTemporaryDir tmp;
+        const auto path = tmp.filePath("highlighter-existing.pdf");
+        fixture(path);
+        Backend backend;
+        QVERIFY(backend.openFile(path));
+        const auto rect = backend.searchText("Ideas").first().toMap().value("rects").toList().first().toRectF();
+        PdfCanvas canvas;
+        canvas.setBackend(&backend);
+        canvas.setProperty("tool", "text_highlight");
+        canvas.setProperty("pagePixels", QSizeF(600, 800));
+        const auto size = canvas.property("pagePixels").toSizeF();
+        const QPointF start((rect.left() + .002) * size.width(), rect.center().y() * size.height());
+        const QPointF end((rect.right() - .002) * size.width(), rect.center().y() * size.height());
+        QMouseEvent press(QEvent::MouseButtonPress, start, start, Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(&canvas, &press);
+        QMouseEvent move(QEvent::MouseMove, end, end, Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(&canvas, &move);
+        QMouseEvent release(QEvent::MouseButtonRelease, end, end, Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(&canvas, &release);
+        QCOMPARE(backend.highlightList().size(), 1);
+        const auto id = backend.highlightList().first().toMap().value("id").toString();
+        QSignalSpy requested(&canvas, &PdfCanvas::highlightCommentRequested);
+        const QPointF pos(rect.center().x() * size.width(), rect.center().y() * size.height());
+        QMouseEvent click(QEvent::MouseButtonPress, pos, pos, Qt::RightButton, Qt::RightButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(&canvas, &click);
+        QCOMPARE(requested.size(), 1);
+        QCOMPARE(requested.first().first().toMap().value("id").toString(), id);
+        backend.setHighlightComment(0, id, "Comentario Highlighter");
+        QCOMPARE(backend.highlightList().size(), 1);
+        QCOMPARE(backend.stickyNotes(0, true).size(), 1);
+        QCOMPARE(backend.highlightList().first().toMap().value("text").toString(), QString("Ideas"));
+        backend.undo();
+        QCOMPARE(backend.highlightList().size(), 1);
+        QVERIFY(backend.highlightList().first().toMap().value("comment").toString().isEmpty());
+        backend.redo();
+        QVERIFY(backend.save());
+        Backend reopened;
+        QVERIFY(reopened.openFile(path));
+        QCOMPARE(reopened.highlightList().size(), 1);
+        const auto item = reopened.highlightList().first().toMap();
+        QCOMPARE(item.value("id").toString(), id);
+        QCOMPARE(item.value("text").toString(), QString("Ideas"));
+        QCOMPARE(item.value("comment").toString(), QString("Comentario Highlighter"));
+        QCOMPARE(reopened.stickyNotes(0, true).size(), 1);
     }
     void pdfHighlightCommentDoubleClick() {
         QTemporaryDir tmp;

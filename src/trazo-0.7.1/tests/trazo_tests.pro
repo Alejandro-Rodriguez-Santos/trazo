@@ -22,3 +22,9 @@ HEADERS += ../src/pdfraster.h
 
 SOURCES += ../src/trackpadinput.cpp
 HEADERS += ../src/trackpadinput.h
+
+QT += svg
+SOURCES += ../src/querymath.cpp
+
+SOURCES += ../src/queryai.cpp
+HEADERS += ../src/queryai.h
